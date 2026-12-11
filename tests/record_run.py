@@ -42,6 +42,11 @@ def tested_version() -> str:
     return git("rev-parse", "--short", "HEAD")
 
 
+def first_line(text: str) -> str:
+    """First line of a failure message, empty if there is none."""
+    return (text.splitlines() or [""])[0]
+
+
 class Verdicts(unittest.TestResult):
     """Collects one (test, verdict, detail) row per test, with output buffered."""
 
@@ -56,11 +61,11 @@ class Verdicts(unittest.TestResult):
 
     def addFailure(self, test, err):
         super().addFailure(test, err)
-        self.rows.append((test, "FAIL", str(err[1]).splitlines()[0]))
+        self.rows.append((test, "FAIL", first_line(str(err[1]))))
 
     def addError(self, test, err):
         super().addError(test, err)
-        self.rows.append((test, "ERROR", f"{err[0].__name__}: {err[1]}"))
+        self.rows.append((test, "ERROR", first_line(f"{err[0].__name__}: {err[1]}")))
 
 
 def case_row(test, verdict: str, detail: str) -> str:
