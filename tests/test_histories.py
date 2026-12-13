@@ -57,6 +57,18 @@ class HistoryRejectionTest(ApiTestCase):
         """HIS-08: restaurant 99 gives 404."""
         self.assert_refused(self.client.get("/api/restaurants/99/orders"), 404, "NOT_FOUND")
 
+    def test_his_09_zero_user_rejected(self):
+        """HIS-09: user_id=0 is not an identifier: 400."""
+        self.assert_refused(self.client.get("/api/orders?user_id=0"), 400, "INVALID_REQUEST")
+
+    def test_his_10_negative_user_rejected(self):
+        """HIS-10: user_id=-1 is not an identifier: 400."""
+        self.assert_refused(self.client.get("/api/orders?user_id=-1"), 400, "INVALID_REQUEST")
+
+    def test_his_11_boolean_user_rejected(self):
+        """HIS-11: user_id=true is text, not an identifier: 400."""
+        self.assert_refused(self.client.get("/api/orders?user_id=true"), 400, "INVALID_REQUEST")
+
 
 if __name__ == "__main__":
     unittest.main()
