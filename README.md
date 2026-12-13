@@ -76,6 +76,7 @@ printed by the server.
 | One case, by its ID | `.venv/bin/python -m unittest -b -k ord_26` |
 | Several cases | `.venv/bin/python -m unittest -b -k ord_02 -k his_03` |
 | Run and append the results to `docs/test_record.md` | `.venv/bin/python -m tests.record_run` (or `-k ord_26` for a selection) |
+| Browser checks B1–B9 on the real pages (Node 22+, Chrome; start the app freshly first) | `node tests/browser_checks.mjs` |
 
 Case IDs map to test names: ORD-26 is `test_ord_26_...`, so `-k ord_26` selects it.
 `tests.record_run` refuses to run on uncommitted changes, so each recorded run names
@@ -88,6 +89,7 @@ the exact commit tested.
 | `tests/test_histories.py` | Customer and restaurant histories (IF-06, IF-07) | HIS |
 | `tests/test_pricing.py` | Promotion and rounding, unit tests without HTTP | PRC |
 | `tests/test_api.py` | Errors outside the seven endpoints | API |
+| `tests/browser_checks.mjs` | Both pages in headless Chrome; results in the integration report | B1–B9 |
 
 Every test starts from the seed data, with no promotion and a fixed clock, and
 restores that state afterwards (`tests/support.py`), so it gives the same verdict
