@@ -27,9 +27,13 @@ and decisions about them are written under the run they concern.
 
 
 def git(*args: str) -> str:
-    """Output of a git command run in the project folder."""
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
-                          check=True).stdout.strip()
+    """Output of a git command run in the project folder; exit if git cannot answer."""
+    try:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
+                              check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        sys.exit("Recording needs the project's git repository, to name the commit tested.\n"
+                 "Without it, run the tests with: python -m unittest discover -s tests -t . -b")
 
 
 def tested_version() -> str:

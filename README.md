@@ -80,7 +80,8 @@ printed by the server.
 
 Case IDs map to test names: ORD-26 is `test_ord_26_...`, so `-k ord_26` selects it.
 `tests.record_run` refuses to run on uncommitted changes, so each recorded run names
-the exact commit tested.
+the exact commit tested. It needs the project's git repository; from an extracted
+archive without `.git`, use the `unittest` commands above.
 
 | Test file | Area | Prefix |
 |---|---|---|
