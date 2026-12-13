@@ -1,4 +1,4 @@
-"""Shared business-result convention (CT-05) and JSON type checks.
+"""Business-result convention shared by all services (CT-05), and JSON type checks.
 
 Success: {"status": "ok", "data": ...}.
 Refusal: {"status": "refused", "reason": ..., "message": ...}, with no data.
@@ -16,7 +16,8 @@ def refused(reason: str, message: str) -> dict:
 
 
 def is_int(value) -> bool:
-    """A JSON integer: Python int excluding bool, which subclasses int."""
+    """A JSON integer. bool is excluded because it is a subclass of int in Python, so
+    True would otherwise pass as 1."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
