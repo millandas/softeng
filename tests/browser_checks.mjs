@@ -12,12 +12,12 @@ import { writeFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const OUT = process.argv[2] ?? "docs/browser_checks";
+const OUTPUT_FOLDER = process.argv[2] ?? "docs/browser_checks";
 const BASE = process.env.BASE_URL ?? "http://127.0.0.1:5000";
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9333;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-mkdirSync(OUT, { recursive: true });
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+mkdirSync(OUTPUT_FOLDER, { recursive: true });
 
 // A throwaway profile: the user's own Chrome profile is never used.
 const chrome = spawn(CHROME, [
@@ -27,10 +27,10 @@ const chrome = spawn(CHROME, [
   { stdio: "ignore" });
 
 async function openTarget(url) {
-  for (let i = 0; i < 50; i++) {
+  for (let attempt = 0; attempt < 50; attempt++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURI(url)}`, { method: "PUT" });
-      if (res.ok) return await res.json();
+      const response = await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURI(url)}`, { method: "PUT" });
+      if (response.ok) return await response.json();
     } catch {}
     await sleep(200);
   }
@@ -40,44 +40,46 @@ async function openTarget(url) {
 async function page(url) {
   const target = await openTarget("about:blank");
   const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise(r => ws.addEventListener("open", r));
-  let id = 0;
+  await new Promise(resolve => ws.addEventListener("open", resolve));
+  let lastCommandId = 0;
   const pending = new Map();
-  const api = [];
-  ws.addEventListener("message", ev => {
-    const msg = JSON.parse(ev.data);
+  const apiCalls = [];
+  ws.addEventListener("message", event => {
+    const msg = JSON.parse(event.data);
     if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
     if (msg.method === "Network.requestWillBeSent" && msg.params.request.url.includes("/api/"))
-      api.push(`${msg.params.request.method} ${new URL(msg.params.request.url).pathname}`);
+      apiCalls.push(`${msg.params.request.method} ${new URL(msg.params.request.url).pathname}`);
   });
-  const send = (method, params = {}) => new Promise(r => {
-    const n = ++id; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params }));
+  const send = (method, params = {}) => new Promise(resolve => {
+    const commandId = ++lastCommandId;
+    pending.set(commandId, resolve);
+    ws.send(JSON.stringify({ id: commandId, method, params }));
   });
   await send("Network.enable");
   await send("Page.enable");
   await send("Page.navigate", { url });
-  const p = {
-    api,
+  const tab = {
+    api: apiCalls,
     async eval(expr) {
-      const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
-      if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
-      return r.result.result.value;
+      const reply = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
+      if (reply.result.exceptionDetails) throw new Error(reply.result.exceptionDetails.exception?.description);
+      return reply.result.result.value;
     },
     async idle() {
-      for (let i = 0; i < 100; i++) {
-        if (await p.eval("typeof busy !== 'undefined' && busy === false")) return;
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (await tab.eval("typeof busy !== 'undefined' && busy === false")) return;
         await sleep(50);
       }
       throw new Error("page stayed busy");
     },
     async shot(name) {
-      const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
-      writeFileSync(`${OUT}/${name}.png`, Buffer.from(r.result.data, "base64"));
+      const reply = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+      writeFileSync(`${OUTPUT_FOLDER}/${name}.png`, Buffer.from(reply.result.data, "base64"));
     },
   };
   await sleep(500);
-  await p.idle();
-  return p;
+  await tab.idle();
+  return tab;
 }
 
 // DOM helpers evaluated inside the page.
@@ -108,7 +110,7 @@ try {
   await client.shot("B1-client-menu");
 
   // B2: cart edits make no API call
-  const before = client.api.length;
+  const callsBeforeCartEdits = client.api.length;
   for (const name of ["Vegetable bowl", "Vegetable bowl", "Soup"]) {
     await client.eval(`clickIn("menu", ${JSON.stringify(name)}, "Add")`); await client.idle();
   }
@@ -118,7 +120,7 @@ try {
   const afterQty = await client.eval(`t("cart") + " | " + t("total")`);
   await client.eval(`clickIn("cart", "Soup", "Remove")`); await client.idle();
   const afterRemove = await client.eval(`t("cart") + " | " + t("total")`);
-  log("B2", { afterAdd, afterQty, afterRemove, apiCallsDuringCartEdits: client.api.slice(before) });
+  log("B2", { afterAdd, afterQty, afterRemove, apiCallsDuringCartEdits: client.api.slice(callsBeforeCartEdits) });
 
   // B3: switching restaurant or user clears the cart
   await client.eval(`pick("restaurant", 2)`); await client.idle();
@@ -181,6 +183,6 @@ try {
   log("B9", { message: await client.eval(`t("message")`), history: await client.eval(`t("user-orders")`) });
   await client.shot("B9-client-empty-history");
 } finally {
-  writeFileSync(`${OUT}/browser_checks.json`, JSON.stringify(out, null, 2));
+  writeFileSync(`${OUTPUT_FOLDER}/browser_checks.json`, JSON.stringify(out, null, 2));
   chrome.kill();
 }

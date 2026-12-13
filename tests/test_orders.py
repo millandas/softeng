@@ -30,7 +30,7 @@ class OrderAcceptanceTest(ApiTestCase):
         self.assertEqual(self.order(order_body()).status_code, 201)
         [mine], [theirs] = self.user_history(1), self.restaurant_history(1)
         self.assertEqual(mine, theirs)
-        self.assertEqual([i["unit_price_cents"] for i in mine["items"]], [1125, 650])
+        self.assertEqual([line["unit_price_cents"] for line in mine["items"]], [1125, 650])
         self.assertEqual(mine["total_cents"], 2900)
 
     def test_ord_03_current_price_applies_after_menu_loaded(self):

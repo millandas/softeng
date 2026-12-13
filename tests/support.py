@@ -37,11 +37,12 @@ def order_body(*lines, user_id=1, restaurant_id=1):
 def stored_state():
     """Every menu and every history, read back from storage."""
     return {
-        "menus": [data_access.read_menu(r["id"]) for r in data_access.list_restaurants()],
-        "user_orders": [data_access.list_orders(user_id=u["id"])
-                        for u in data_access.list_users()],
-        "restaurant_orders": [data_access.list_orders(restaurant_id=r["id"])
-                              for r in data_access.list_restaurants()],
+        "menus": [data_access.read_menu(restaurant["id"])
+                  for restaurant in data_access.list_restaurants()],
+        "user_orders": [data_access.list_orders(user_id=user["id"])
+                        for user in data_access.list_users()],
+        "restaurant_orders": [data_access.list_orders(restaurant_id=restaurant["id"])
+                              for restaurant in data_access.list_restaurants()],
     }
 
 
@@ -53,9 +54,9 @@ class ApiTestCase(unittest.TestCase):
         pricing.clear_promotions()
         self.addCleanup(data_access.reset)
         self.addCleanup(pricing.clear_promotions)
-        clock = mock.patch("orders.clock", return_value=FIXED_NOW)
-        clock.start()
-        self.addCleanup(clock.stop)
+        fixed_clock = mock.patch("orders.clock", return_value=FIXED_NOW)
+        fixed_clock.start()
+        self.addCleanup(fixed_clock.stop)
         self.client = app.test_client()
         self.before = None
 
