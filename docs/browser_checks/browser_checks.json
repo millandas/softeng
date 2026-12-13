@@ -1,0 +1,48 @@
+{
+  "B1": {
+    "users": [
+      "Alex",
+      "Sam",
+      "Taylor"
+    ],
+    "restaurants": [
+      "Green Kitchen",
+      "Corner Cafe"
+    ],
+    "menu": "Vegetable bowl €12.50 Available Add Soup €6.50 Available Add Fruit tart €4.50 Unavailable Add",
+    "tartAddDisabled": true
+  },
+  "B2": {
+    "afterAdd": "Vegetable bowl €25.00 Remove Soup €6.50 Remove | Indicative total: €31.50",
+    "afterQty": "Vegetable bowl €25.00 Remove Soup €19.50 Remove | Indicative total: €44.50",
+    "afterRemove": "Vegetable bowl €25.00 Remove | Indicative total: €25.00",
+    "apiCallsDuringCartEdits": []
+  },
+  "B3": {
+    "afterRestaurant": "Restaurant changed; cart cleared. | Your cart is empty.",
+    "afterUser": "User changed; cart cleared. | Your cart is empty."
+  },
+  "B4": {
+    "message": "Order #1 acknowledged. Check the recorded orders to verify storage.",
+    "cart": "Your cart is empty.",
+    "history": "Order #1 — €31.50 User 1 · Restaurant 1 2026-12-13T08:38:01Z 2 × Vegetable bowl at €12.50 1 × Soup at €6.50"
+  },
+  "B5": "Order #1 — €31.50 User 1 · 2026-12-13T08:38:01Z 2 × Vegetable bowl at €12.50 1 × Soup at €6.50",
+  "B6": {
+    "message": "Update acknowledged. The reloaded menu shows the backend's current values.",
+    "price": "13.00",
+    "available": false
+  },
+  "B7": "Order #1 — €31.50 User 1 · Restaurant 1 2026-12-13T08:38:01Z 2 × Vegetable bowl at €12.50 1 × Soup at €6.50",
+  "B8": {
+    "message": "Dish 102 (Soup) is unavailable.",
+    "messageIsError": true,
+    "cart": "Soup €6.50 Remove",
+    "clientHistory": "Order #1 — €31.50 User 1 · Restaurant 1 2026-12-13T08:38:01Z 2 × Vegetable bowl at €12.50 1 × Soup at €6.50",
+    "restaurantInbox": "Order #1 — €31.50 User 1 · 2026-12-13T08:38:01Z 2 × Vegetable bowl at €12.50 1 × Soup at €6.50"
+  },
+  "B9": {
+    "message": "User changed; cart cleared.",
+    "history": "No recorded orders."
+  }
+}

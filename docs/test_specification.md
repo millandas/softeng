@@ -17,8 +17,10 @@ Cycle 2, before the code was run against them.
 | Unit | `test_pricing.py` | PricingService alone: no HTTP, no storage | PRC-01 to PRC-09 |
 | Integration / end-to-end (API) | `test_menu.py`, `test_orders.py`, `test_histories.py`, `test_api.py` | A real HTTP request through all three layers to the in-memory store, then both histories and the menus read back through the API or the data contract | MENU, ORD, HIS, API |
 
-The browser pages are not driven by the automated tests. Their checks (cart, messages)
-are in the [integration report](integration_report.md).
+The browser pages are checked separately by `tests/browser_checks.mjs`, which drives
+both pages in headless Chrome through steps B1–B9 (cart, messages, cart kept after a
+refusal). Its steps, expected and observed results are in the
+[integration report](integration_report.md), §2.
 
 ### 1.1 Isolation and repeatability
 
@@ -208,7 +210,7 @@ tests the same rule.
 | SF-08 histories | HIS-01–11, ORD-01, ORD-02 |
 | SF-09 preserved information | HIS-03 |
 | SF-10.1 no promotion baseline | PRC-04, and every case without a promotion |
-| SF-01, SF-04 (browser) | integration report, manual checks |
+| SF-01, SF-04, SF-07.5 (browser) | B1–B9 in the integration report (`tests/browser_checks.mjs`) |
 
 ## 8. Which tests to rerun
 
@@ -232,8 +234,9 @@ selective, or when a failure needs explaining.
 
 ## 9. What these tests leave open
 
-- **Browser behaviour** (SF-01, SF-04, SF-07.5: cart, messages, cart kept after a
-  refusal) is checked by hand in the integration report, not automated.
+- **Browser behaviour** (SF-01, SF-04, SF-07.5) is covered by the scripted B1–B9 run.
+  That run is not part of the `unittest` suite or `tests.record_run`, needs Chrome and
+  a freshly started server, and was run in headless Chrome only.
 - **Concurrency:** calls are sequential (CT-02). Two simultaneous orders against a
   dish being disabled are not tested.
 - **Restart:** volatile data is accepted (SF-10.3); no test restarts the server.
