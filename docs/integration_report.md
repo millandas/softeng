@@ -1,14 +1,14 @@
 # Integration report
 
-Interface baseline: [HTTP interface contract](interface_contract_en.md) v1.3, with the
-supplied, unchanged client and restaurant pages. This report distinguishes three kinds
-of evidence:
+This report checks our backend against the [HTTP interface contract](interface_contract_en.md)
+v1.3, with the supplied client and restaurant pages left unchanged. We keep three kinds of
+evidence apart, because a 200 or 201 alone does not show that anything was stored:
 
-- an **HTTP acknowledgment** (a 200 or 201 status);
-- the **recorded result**, read back through the history endpoints or the data contract;
-- **browser behaviour**, observed in the pages.
+1. an **HTTP acknowledgment**, meaning the status code;
+2. the **recorded result**, read back through the history endpoints or the data contract;
+3. **browser behaviour**, observed in the pages themselves.
 
-Automated evidence comes from the test suite (case IDs in
+The automated evidence comes from the test suite (case IDs in
 [test_specification.md](test_specification.md), verdicts in [test_record.md](test_record.md)).
 
 ## 1. Acceptance checklist (contract §7)
@@ -23,17 +23,20 @@ Automated evidence comes from the test suite (case IDs in
 | 6 | Unknown references, unavailable dishes and malformed orders are refused without partial writes | IF-05 | ORD-08–32 compare every menu and history with the state before | pass |
 | 7 | Cart kept after a refused submission; empty histories and API errors usable in the browser | IF-05–07 | API: error JSON shape asserted in every refusal case; HIS-02 for `[]`. Browser: B8, B9 | pass |
 
-"Pass" refers to the automated cases in the latest run in
-[test_record.md](test_record.md) and to the browser run in §2.
+"Pass" refers to the automated cases of the latest run in
+[test_record.md](test_record.md), and to the browser run in §2.
 
 ## 2. Browser checks
 
-Run on 2026-12-13 against commit `2ef7a1b`, a freshly started application (seed data),
-with the supplied pages unchanged. The steps were driven in headless Chrome by
-[`tests/browser_checks.mjs`](../tests/browser_checks.mjs). It clicks the pages' own
-buttons and selectors, reads what they display, and lists every `/api` request the
-page sends. To rerun it, start the application, then run `node tests/browser_checks.mjs`
-(Node 22 or newer, Chrome installed). The raw observations and screenshots are in
+We ran these steps on 2026-12-13 against commit `2ef7a1b`, on a freshly started
+application (seed data) with the supplied pages unchanged. The script
+[`tests/browser_checks.mjs`](../tests/browser_checks.mjs) drives headless Chrome by
+clicking the pages' own buttons and selectors, reading what they display and listing
+every `/api` request the page sends, which is how B2 can show that editing the cart
+makes no API call.
+
+To rerun it, start the application, then run `node tests/browser_checks.mjs` (Node 22 or
+newer, with Chrome installed). The raw observations and screenshots are in
 [`docs/browser_checks/`](browser_checks/).
 
 | Step | Page | Action | Expected | Observed |
@@ -59,17 +62,19 @@ page sends. To rerun it, start the application, then run `node tests/browser_che
 
 ### Interface deviations and compatibility adjustments
 
-- **`METHOD_NOT_ALLOWED` (405)** is not in the contract's code table (§5), which lists
-  only the codes for the seven endpoints used correctly. It uses the contract's error
-  shape. The supplied pages never send a wrong method, so they are not affected. To
-  remove this deviation, the code would be added to the contract table at the next
-  revision, agreed with the frontend owner (§8).
-- No temporary compatibility adjustment was needed. The frontend and the seven
-  endpoints' fields, URLs and status codes are unchanged.
+**`METHOD_NOT_ALLOWED` (405)** is not in the contract's code table (§5), which only lists
+the codes for the seven endpoints when they are used correctly. The response still uses
+the contract's error shape, and the supplied pages never send a wrong method, so they are
+not affected. To remove this deviation, the code would have to be added to the contract
+table at the next revision, agreed with the frontend owner (§8).
+
+No temporary compatibility adjustment was needed, as the frontend and the fields, URLs
+and status codes of the seven endpoints are unchanged.
 
 ## 4. Remaining open points
 
-- Promotions can only be configured from Python (no route or screen, as scoped). They
-  cannot be shown in the browser without a Python call while the server runs. ORD-02,
-  ORD-33 and HIS-03 cover them through the API.
-- The browser run used headless Chrome on macOS only; other browsers were not tried.
+- Promotions can only be configured from Python, since the brief leaves out a route or a
+  screen for them. Showing one in the browser therefore needs a Python call while the
+  server runs, which is a bit awkward for a demo, so ORD-02, ORD-33 and HIS-03 cover them
+  through the API instead.
+- The browser run used headless Chrome on macOS only. We have not tried other browsers.

@@ -1,14 +1,15 @@
 # Test specification
 
-Each case has an identifier that is also the name of its executable test:
-**ORD-26** is `test_ord_26_...` in `tests/test_orders.py`, run alone with
-`python -m unittest -b -k ord_26`. Actual results, with the version tested, are kept
-separately in [test_record.md](test_record.md). How to run the tests is in the
+This document lists every test case of the backend with its expected result. Each case
+has an identifier that is also the name of its executable test, for example **ORD-26** is
+`test_ord_26_...` in `tests/test_orders.py` and runs alone with
+`python -m unittest -b -k ord_26`. The actual results, with the version tested, are kept
+separately in [test_record.md](test_record.md), and the commands are in the
 [README](../README.md#run-the-tests).
 
-Expected results were written from the [functional specification](functional_specification_en.md)
+We wrote the expected results from the [functional specification](functional_specification_en.md)
 (SF), the [HTTP contract](interface_contract_en.md) (IF) and the promotion rule agreed in
-Cycle 2, before the code was run against them.
+Cycle 2, before running the code against them.
 
 ## 1. Approach
 
@@ -19,22 +20,22 @@ Cycle 2, before the code was run against them.
 
 The browser pages are checked separately by `tests/browser_checks.mjs`, which drives
 both pages in headless Chrome through steps B1–B9 (cart, messages, cart kept after a
-refusal). Its steps, expected and observed results are in the
-[integration report](integration_report.md), §2.
+refusal). Those steps, with their expected and observed results, are in §2 of the
+[integration report](integration_report.md).
 
 ### 1.1 Isolation and repeatability
 
-Every API case starts from the same state and restores it afterwards, even on failure
-(`tests/support.py`, `ApiTestCase`). Each case therefore gives the same verdict alone,
-in the suite, or in any order.
+Every API case starts from the same state and restores it afterwards, even when it fails
+(`ApiTestCase` in `tests/support.py`). Each case therefore gives the same verdict alone,
+in the suite or in any order. In practice this takes three things:
 
-- `data_access.reset()` restores the seed data before and after each case.
-- `pricing.clear_promotions()` before and after: no promotion unless the case sets one.
-- The clock is fixed at `2026-10-07T12:00:00Z`, so `created_at` is exact.
+* `data_access.reset()` restores the seed data before and after each case;
+* `pricing.clear_promotions()` runs before and after, so there is no promotion unless the case sets one;
+* the clock is fixed at `2026-10-07T12:00:00Z`, which means `created_at` can be checked exactly.
 
 ### 1.2 Fixtures
 
-**S — seed state.** No orders, no promotion, fixed clock.
+**S (seed state).** No orders, no promotion, fixed clock.
 
 | Restaurant | Dish | Name | price_cents | available |
 |---|---|---|---|---|
@@ -46,13 +47,13 @@ in the suite, or in any order.
 
 Users: 1 Alex, 2 Sam, 3 Taylor.
 
-**S+E — seed plus an earlier order.** S, then order 1 recorded through DA-05:
-user 1, restaurant 1, `created_at 2026-10-01T09:00:00Z`, 1 × Soup (102) at 650,
-total 650. Every menu and both histories of every user and restaurant are then saved
-as the *reference state*. Used by every rejection case, so it can check that an existing
-order is not altered either (SF-07.3).
+**S+E (seed plus an earlier order).** S, then order 1 recorded through DA-05 (user 1,
+restaurant 1, `created_at 2026-10-01T09:00:00Z`, 1 × Soup (102) at 650, total 650).
+Every menu and the history of every user and restaurant are then saved as the
+*reference state*. Every rejection case starts from S+E, because an empty history could
+not show that an existing order was left alone (SF-07.3).
 
-**B — default order body:** `{"user_id": 1, "restaurant_id": 1, "items": [{"dish_id": 101, "quantity": 2}, {"dish_id": 102, "quantity": 1}]}`.
+**B (default order body).** `{"user_id": 1, "restaurant_id": 1, "items": [{"dish_id": 101, "quantity": 2}, {"dish_id": 102, "quantity": 1}]}`.
 
 **"Unchanged"** in an expected result means: after the action, every menu and every
 customer and restaurant history equals the reference state (no order, no partial order,
@@ -195,8 +196,8 @@ default restaurant 1, dish 101.
 | TC6 failed write | ORD-27 | H3 two writes | API with injected failure |
 
 In Loop 2, TC4 used 3.335 € (a half-cent menu price). Menu prices are whole cents
-(SF-03.4), so a half cent can only come from a promotion: PRC-01 (1245 at 10 %)
-tests the same rule.
+(SF-03.4), so a half cent can only come from a promotion, and PRC-01 (1245 at 10 %)
+tests the same rule that way.
 
 ### 7.2 Functional requirements
 
@@ -215,10 +216,10 @@ tests the same rule.
 ## 8. Which tests to rerun
 
 The baseline is the application without a promotion. Every case except ORD-02, ORD-33,
-HIS-03 and PRC-01–03, 05–09 runs with no promotion. Those cases were written for the
-Cycle 1 behaviour, so they must give the same result after the promotion was added:
-they are the **regression set** for the promotion change. A failure there means the
-evolution changed baseline behaviour, which it must not (SF-10.1).
+HIS-03 and PRC-01–03, 05–09 runs with no promotion, and those cases were written for the
+Cycle 1 behaviour, which means they must give the same result after the promotion was
+added. They are therefore the **regression set** for the promotion change, and a failure
+there would mean the evolution changed baseline behaviour, which SF-10.1 forbids.
 
 | After a change to… | Rerun at least | Why |
 |---|---|---|
@@ -228,23 +229,23 @@ evolution changed baseline behaviour, which it must not (SF-10.1).
 | `app.py` (HTTP mapping) | the whole suite | Every case goes through it |
 | `data_access.py` (e.g. persistent storage) | the whole suite | Every case reads or writes storage |
 
-In practice the whole suite runs in under a second, so we rerun all of it before every
-commit and record full runs. The table says which cases matter when a run must be
-selective, or when a failure needs explaining.
+Practically, the whole suite runs in under a second, so we rerun all of it before every
+commit and record full runs. The table is for the cases where a run has to be selective,
+or where a failure needs explaining.
 
 ## 9. What these tests leave open
 
-- **Browser behaviour** (SF-01, SF-04, SF-07.5) is covered by the scripted B1–B9 run.
-  That run is not part of the `unittest` suite or `tests.record_run`, needs Chrome and
-  a freshly started server, and was run in headless Chrome only.
-- **Concurrency:** calls are sequential (CT-02). Two simultaneous orders against a
-  dish being disabled are not tested.
-- **Restart:** volatile data is accepted (SF-10.3); no test restarts the server.
+- **Browser behaviour** (SF-01, SF-04, SF-07.5) is covered by the scripted B1–B9 run,
+  which is not part of the `unittest` suite or of `tests.record_run`. It needs Chrome and
+  a freshly started server, and we only ran it in headless Chrome.
+- **Concurrency.** Calls are sequential (CT-02), so two simultaneous orders against a dish
+  being disabled are not tested.
+- **Restart.** Volatile data is accepted (SF-10.3), and no test restarts the server.
 - **Promotion configuration** has no HTTP route, so only the Python calls are tested.
-- **Real storage failures:** ORD-27 injects one exception into the single write. It
-  cannot prove atomicity for a future multi-step storage.
-- **Every combination of faults:** only two precedence cases (ORD-31, ORD-32) fix our
-  reporting order. Other combinations report the first failing check described in the SDD.
+- **Real storage failures.** ORD-27 injects one exception into the single write, which
+  cannot prove atomicity for a future storage that writes in several steps.
+- **Every combination of faults.** Only two precedence cases (ORD-31, ORD-32) fix our
+  reporting order, and other combinations report the first failing check described in the SDD.
 - **Large inputs** (very long item lists, huge integers) are not tested.
 
 ## 10. Recording results
@@ -258,6 +259,6 @@ section to [test_record.md](test_record.md) with:
 - the counts;
 - one row per case: ID, description, verdict, and the first line of any failure.
 
-Discrepancies and the decisions taken about them are written under the run they
-concern. After a fix, the relevant cases are rerun and a new section is added; earlier
-sections are never edited.
+Discrepancies, and the decisions taken about them, are written under the run they
+concern. After a fix we rerun the relevant cases and add a new section, and earlier
+sections are never edited, so the record keeps every run as it happened.
