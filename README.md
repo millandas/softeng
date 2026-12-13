@@ -48,13 +48,18 @@ You need Python 3.10 or newer, and a terminal open in this folder (the one conta
    `.venv\Scripts\python.exe`, here and in every command below.
 
 2. Start the server with `.venv/bin/python app.py`.
-3. Open http://127.0.0.1:5000 for the client and http://127.0.0.1:5000/restaurant for
+3. Open http://127.0.0.1:8000 for the client and http://127.0.0.1:8000/restaurant for
    the restaurant.
 
 The pages do not poll the backend, so after an action in one page you have to press
 Refresh in the other. Data is kept in memory, meaning that a restart (Ctrl+C, then the
-same command) restores the seed menus and clears the orders (SF-10.3). If port 5000 is
-busy, change the port on the last line of `app.py`.
+same command) restores the seed menus and clears the orders (SF-10.3).
+
+The default port is 8000 rather than Flask's usual 5000, because on macOS the AirPlay
+Receiver already listens on port 5000 and answers 403. If port 8000 is busy, start the
+server with another one, for example `PORT=8080 .venv/bin/python app.py` (in PowerShell,
+`$env:PORT=8080` first). The browser checks then need the same address, through
+`BASE_URL=http://127.0.0.1:8080`.
 
 No promotion is active by default (SF-10.1), and there is no screen to configure one.
 To try one, set it from Python, in the brief notebook or a test for example:

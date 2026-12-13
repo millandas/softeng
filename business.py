@@ -4,7 +4,7 @@ Every function returns a CT-05 result (see results.py), and a refusal never chan
 stored data.
 """
 import data_access
-from results import is_id, is_int, ok, refused
+from results import MAX_EXACT_CENTS, is_id, is_int, ok, refused
 
 
 def users() -> dict:
@@ -37,9 +37,10 @@ def menu(restaurant_id: int) -> dict:
 def update_dish(restaurant_id: int, dish_id: int, menu_update) -> dict:
     """Replace the price and availability of one existing dish (SF-03).
 
-    menu_update is {"price_cents": int >= 0, "available": bool}. Other keys are ignored,
-    which means the name can never change. Success data: the updated dish.
-    Refusals: INVALID_REQUEST (bad ids, missing or mistyped fields, negative price),
+    menu_update is {"price_cents": int from 0 to MAX_EXACT_CENTS, "available": bool}.
+    Other keys are ignored, which means the name can never change. Success data: the
+    updated dish. Refusals: INVALID_REQUEST (bad ids, missing or mistyped fields, price
+    out of range),
     NOT_FOUND (unknown restaurant, or dish not in that restaurant). The menu is
     unchanged on refusal.
     """
@@ -66,8 +67,8 @@ def _menu_update_problem(menu_update) -> str | None:
     if not isinstance(menu_update, dict):
         return "The body must be a JSON object."
     price = menu_update.get("price_cents")
-    if not is_int(price) or price < 0:
-        return "price_cents must be a nonnegative integer."
+    if not is_int(price) or not 0 <= price <= MAX_EXACT_CENTS:
+        return f"price_cents must be an integer from 0 to {MAX_EXACT_CENTS}."
     if not isinstance(menu_update.get("available"), bool):
         return "available must be a boolean."
     return None

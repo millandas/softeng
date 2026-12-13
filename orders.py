@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import business
 import data_access
 import pricing
-from results import is_id, is_int, ok, refused
+from results import MAX_EXACT_CENTS, is_id, is_int, ok, refused
 
 
 def _system_clock() -> datetime:
@@ -28,8 +28,8 @@ def place_order(order_request) -> dict:
 
     Success data: {"order_id": int}, with exactly one order recorded, holding the current
     names, unit prices (after promotion) and total. Refusals, with no effect:
-    INVALID_REQUEST (shape, types, quantity 1-99, duplicate dishes, empty order),
-    NOT_FOUND (user, restaurant or dish), DISH_UNAVAILABLE.
+    INVALID_REQUEST (shape, types, quantity 1-99, duplicate dishes, empty order, or a
+    total above MAX_EXACT_CENTS), NOT_FOUND (user, restaurant or dish), DISH_UNAVAILABLE.
     Extra keys, such as a total computed by the client, are ignored (SF-06.2).
     """
     problem = _order_request_problem(order_request)
@@ -47,12 +47,15 @@ def place_order(order_request) -> dict:
         {"dish_id": dish["id"], "name": dish["name"], "quantity": requested["quantity"],
          "unit_price_cents": pricing.unit_price_cents(restaurant_id, dish)}
         for requested, dish in zip(requested_lines, dishes_result["data"])]
+    total_cents = sum(line["quantity"] * line["unit_price_cents"] for line in recorded_lines)
+    if total_cents > MAX_EXACT_CENTS:
+        return refused("INVALID_REQUEST",
+                       f"The order total would exceed {MAX_EXACT_CENTS} cents.")
     order_id = data_access.insert_order({
         "user_id": order_request["user_id"], "restaurant_id": restaurant_id,
         "created_at": clock().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "items": recorded_lines,
-        "total_cents": sum(line["quantity"] * line["unit_price_cents"]
-                           for line in recorded_lines),
+        "total_cents": total_cents,
     })
     return ok({"order_id": order_id})
 

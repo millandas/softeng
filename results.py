@@ -4,6 +4,11 @@ Success: {"status": "ok", "data": ...}.
 Refusal: {"status": "refused", "reason": ..., "message": ...}, with no data.
 """
 
+# The largest integer that a browser's JSON number holds exactly (Number.MAX_SAFE_INTEGER).
+# Python would store a larger amount exactly, but the pages would show it rounded, so
+# prices and order totals above it are refused.
+MAX_EXACT_CENTS = 2**53 - 1
+
 
 def ok(data) -> dict:
     """CT-05 success result."""

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const OUTPUT_FOLDER = process.argv[2] ?? "docs/browser_checks";
-const BASE = process.env.BASE_URL ?? "http://127.0.0.1:5000";
+const BASE = process.env.BASE_URL ?? "http://127.0.0.1:8000";
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9333;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
