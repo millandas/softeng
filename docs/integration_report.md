@@ -28,7 +28,7 @@ The automated evidence comes from the test suite (case IDs in
 
 ## 2. Browser checks
 
-We ran these steps on 2026-12-13 against commit `2ef7a1b`, on a freshly started
+We ran these steps on 2026-12-13 against commit `f699746`, on a freshly started
 application (seed data) with the supplied pages unchanged. The script
 [`tests/browser_checks.mjs`](../tests/browser_checks.mjs) drives headless Chrome by
 clicking the pages' own buttons and selectors, reading what they display and listing
