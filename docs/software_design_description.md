@@ -82,6 +82,7 @@ classDiagram
         +refused(reason, message) Result
         +is_int(value) bool
         +is_id(value) bool
+        +MAX_EXACT_CENTS int
     }
     class data_access {
         <<component supplied>>
@@ -111,7 +112,7 @@ check it without HTTP or storage.
 
 | Component | Owns | Never does |
 |---|---|---|
-| HTTP layer | Reading paths, query strings and JSON bodies; `415` for a non-JSON mutation; `400` for unparsable JSON; mapping CT-05 results to the status table; JSON errors for unknown `/api` routes; a `500` without details for unexpected failures. | Business checks, prices, storage calls. |
+| HTTP layer | Reading paths, query strings and JSON bodies; `415` for a non-JSON mutation; `400` for unparsable JSON; mapping CT-05 results to the status table; JSON errors for unknown `/api` routes; a `500` without details for unexpected failures; running each request alone (CT-02). | Business checks, prices, storage calls. |
 | MenuService | Reference data and the menu: validating a MenuUpdate, rejecting unknown restaurants and dishes, replacing exactly one dish. | Orders or prices charged. |
 | OrderService | Everything about an order: request validation (SF-05), the snapshot (SF-06.8), the total (SF-06.3), the UTC timestamp (SF-06.7), the single write, and both histories (SF-08). | Deciding a unit price; changing a menu. |
 | PricingService | The price charged for one portion: promotions and the rounding rule. | Totals, storage, HTTP. |
@@ -162,7 +163,7 @@ unchanged.
 | `users()` | none | list of `{"id", "name"}`, seed order | none | none |
 | `restaurants()` | none | list of `{"id", "name"}`, seed order | none | none |
 | `menu(restaurant_id)` | none: any value is accepted | detached list of Dish `{"id","name","price_cents","available"}` | `INVALID_REQUEST` if not a positive int; `NOT_FOUND` if unknown | none (SF-02.2) |
-| `update_dish(restaurant_id, dish_id, menu_update)` | none | the updated Dish | `INVALID_REQUEST`: bad ids, body not an object, `price_cents` not an int ≥ 0, `available` not a bool, either field missing. `NOT_FOUND`: unknown restaurant, or dish not in that restaurant | on success, exactly that dish's price and availability are replaced (SF-03.6); its name is kept and extra keys are ignored (SF-03.2). On refusal, no effect (SF-03.9–10) |
+| `update_dish(restaurant_id, dish_id, menu_update)` | none | the updated Dish | `INVALID_REQUEST`: bad ids, body not an object, `price_cents` not an int from 0 to `MAX_EXACT_CENTS` (2^53 - 1, the largest integer the pages show exactly), `available` not a bool, either field missing. `NOT_FOUND`: unknown restaurant, or dish not in that restaurant | on success, exactly that dish's price and availability are replaced (SF-03.6); its name is kept and extra keys are ignored (SF-03.2). On refusal, no effect (SF-03.9–10) |
 
 Example:
 
@@ -214,7 +215,8 @@ Examples, from menu price to charged unit price:
 - Checking order: (1) the form, meaning an object, positive ids, a non-empty list of
   line objects, quantities 1–99 and no repeated dish, else `INVALID_REQUEST`; (2) the user
   exists, the restaurant exists and each dish is in this restaurant's current menu, else
-  `NOT_FOUND`; (3) each dish is available, else `DISH_UNAVAILABLE`. Only the first failing
+  `NOT_FOUND`; (3) each dish is available, else `DISH_UNAVAILABLE`; (4) once priced, the
+  total is at most `MAX_EXACT_CENTS`, else `INVALID_REQUEST` (ORD-35). Only the first failing
   check is reported, with a message naming the dish concerned. SF-05 does not impose an
   order, so ours is our own choice, fixed by ORD-31 and ORD-32.
 - Success data: `{"order_id": int}`, the identifier allocated by DA-05.
@@ -265,11 +267,19 @@ it to check `created_at` exactly, and in normal use it reads the system clock in
 | Mutation without `Content-Type: application/json` | 415 `UNSUPPORTED_MEDIA_TYPE` |
 | Body is not valid JSON | 400 `INVALID_REQUEST` |
 | Valid JSON that is not an object (`null`, array) | passed to the service, which refuses it: 400 |
-| Unknown `/api` route / wrong method | 404 `NOT_FOUND` / 405 `METHOD_NOT_ALLOWED`, JSON |
+| Unknown `/api` route (including `/api` itself) / wrong method | 404 `NOT_FOUND` / 405 `METHOD_NOT_ALLOWED`, JSON |
 | Unexpected exception | 500 `INTERNAL_ERROR`, generic message, details only in the server log |
 
-A path or query id that is not a number (`abc`) is passed on as text, and the service
-refuses it with `INVALID_REQUEST`, so the validation rule lives in one place only.
+A path or query id is converted to an int only when it is made of plain ASCII digits.
+Anything else (`abc`, but also ` 1`, `+1`, `1_0` or `١`, which Python's `int()` would
+accept) is passed on as text, and the service refuses it with `INVALID_REQUEST`, so the
+validation rule lives in one place only.
+
+Requests run one at a time. CT-02 and the data contract (§2) assume sequential calls, but
+Flask serves requests in parallel threads, so `app.py` wraps the WSGI application in a
+lock. Without it, a menu update could run between an order's availability check and its
+recording (API-06). The lock sits around the whole request rather than in the services,
+because it is a property of how the app is hosted, and it then holds for any server.
 
 ## 5. Interactions
 
@@ -389,8 +399,9 @@ What changes:
 - `data_access.py` is replaced by a provider with the same seven operations (DA-01–DA-07),
   backed by a database. `insert_order` becomes one transaction writing the order and its
   lines together, so a failure still leaves nothing (as ORD-27 checks today).
-- Concurrency becomes possible, meaning that two requests could read a dish as available
-  just before a restaurant disables it. SF-06.1 accepts this (the price and availability
+- Today one lock in `app.py` makes requests sequential, which only works inside one
+  process. With a database shared by several processes, two requests could read a dish
+  as available just before a restaurant disables it. SF-06.1 accepts this (the price and availability
   at processing time apply), but if a strict guarantee is needed, `place_order` should
   read the menu and insert inside one transaction, or recheck availability in the insert.
   We would favour consistency here, as refusing an order is better than showing two

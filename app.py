@@ -3,6 +3,9 @@ turns the CT-05 result it gets back into a JSON response with the right status c
 
 No business rule lives here, so the same rules can be tested without Flask.
 """
+import os
+import threading
+
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest, HTTPException
 
@@ -10,6 +13,25 @@ import business
 import orders
 
 app = Flask(__name__, static_folder="static")
+
+# Port 5000, Flask's usual default, is taken on macOS by the AirPlay Receiver, which
+# listens on every address and answers 403, so http://localhost:5000 would reach it.
+DEFAULT_PORT = 8000
+
+_request_lock = threading.Lock()
+
+
+def _one_request_at_a_time(wsgi_app):
+    """Run each request alone. CT-02 and the data contract (section 2) assume sequential
+    calls, but Flask serves requests in parallel threads, so without this a menu update
+    could land between an order's availability check and its recording."""
+    def run_alone(environ, start_response):
+        with _request_lock:
+            return wsgi_app(environ, start_response)
+    return run_alone
+
+
+app.wsgi_app = _one_request_at_a_time(app.wsgi_app)
 
 STATUS_BY_REFUSAL_REASON = {"INVALID_REQUEST": 400, "NOT_FOUND": 404, "DISH_UNAVAILABLE": 409}
 
@@ -33,13 +55,24 @@ def respond(result: dict, success_status: int = 200, success_body=None):
     return jsonify(result["data"] if success_body is None else success_body), success_status
 
 
-def parse_id(path_text):
-    """Turn a path or query value into an int when possible. Anything else is passed on
-    unchanged, so the business layer gives the same refusal as for a bad JSON id."""
-    try:
-        return int(path_text)
-    except (TypeError, ValueError):
-        return path_text
+def is_api_path(path: str) -> bool:
+    """True for /api itself and everything below it."""
+    return path == "/api" or path.startswith("/api/")
+
+
+def parse_id(text):
+    """Turn a path or query value made only of ASCII digits into an int. Anything else is
+    passed on unchanged, so the business layer gives the same refusal as for a bad JSON id.
+
+    int() alone is too lenient, as it also accepts spaces, a sign, underscores between
+    digits ("1_0" is 10) and non-ASCII digits.
+    """
+    if isinstance(text, str) and text.isascii() and text.isdigit():
+        try:
+            return int(text)
+        except ValueError:  # more digits than Python converts by default
+            pass
+    return text
 
 
 def read_json_body():
@@ -59,7 +92,7 @@ def read_json_body():
 @app.before_request
 def log_api_call():
     """Print each API call, as the supplied starter did, which helps during the demo."""
-    if request.path.startswith("/api/"):
+    if is_api_path(request.path):
         print(request.method, request.path, dict(request.args),
               request.get_json(silent=True), flush=True)
 
@@ -73,7 +106,7 @@ def unexpected_error(exception):
     page routes keep Flask's default HTML.
     """
     if isinstance(exception, HTTPException):
-        if not request.path.startswith("/api/"):
+        if not is_api_path(request.path):
             return exception
         fallback_code = "INVALID_REQUEST" if exception.code < 500 else "INTERNAL_ERROR"
         code, message = FRAMEWORK_ERRORS.get(exception.code,
@@ -145,4 +178,4 @@ def restaurant_orders(restaurant_id):
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", DEFAULT_PORT)))

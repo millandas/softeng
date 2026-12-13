@@ -5,6 +5,8 @@ import data_access
 from tests.support import ApiTestCase, stored_state
 
 VALID_UPDATE = {"price_cents": 100, "available": True}
+# Number.MAX_SAFE_INTEGER: the largest integer a browser's JSON number holds exactly.
+MAX_EXACT_CENTS = 9007199254740991
 
 
 class MenuReadTest(ApiTestCase):
@@ -65,6 +67,12 @@ class MenuUpdateTest(ApiTestCase):
                                                 "price_cents": 850, "available": False})
         self.assertEqual(after["menus"][0], before["menus"][0])
 
+    def test_menu_20_highest_price_accepted(self):
+        """MENU-20: price 9007199254740991 is the last accepted price, reread exactly."""
+        response = self.update(101, {"price_cents": MAX_EXACT_CENTS, "available": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.menu(1)[0]["price_cents"], MAX_EXACT_CENTS)
+
 
 class MenuUpdateRejectionTest(ApiTestCase):
     """Rejected updates leave every menu and history unchanged (SF-03.9, SF-03.10)."""
@@ -124,6 +132,11 @@ class MenuUpdateRejectionTest(ApiTestCase):
         """MENU-19: a JSON null body is not a MenuUpdate object."""
         response = self.client.post("/api/restaurants/1/menu/101", data="null",
                                     content_type="application/json")
+        self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
+
+    def test_menu_21_price_above_browser_range_rejected(self):
+        """MENU-21: price 9007199254740992 is the first rejected price (the pages lose cents)."""
+        response = self.update(101, {"price_cents": MAX_EXACT_CENTS + 1, "available": True})
         self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
 
 

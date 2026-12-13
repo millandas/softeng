@@ -4,7 +4,10 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import pricing
-from tests.support import FIXED_CREATED_AT, ApiTestCase, line, order_body
+from tests.support import FIXED_CREATED_AT, ApiTestCase, line, order_body, stored_state
+
+# Number.MAX_SAFE_INTEGER: the largest integer a browser's JSON number holds exactly.
+MAX_EXACT_CENTS = 9007199254740991
 
 
 class OrderAcceptanceTest(ApiTestCase):
@@ -206,6 +209,14 @@ class OrderReferenceRejectionTest(ApiTestCase):
         self.assert_refused_unchanged(response, 404, "NOT_FOUND")
         self.assertIn("User", response.get_json()["error"]["message"])
 
+    def test_ord_35_total_above_browser_range_rejected(self):
+        """ORD-35: 2 x 101 at price 9007199254740991 is refused: the total is too large."""
+        self.update(101, {"price_cents": MAX_EXACT_CENTS, "available": True})
+        self.before = stored_state()
+        response = self.order(order_body(line(101, 2)))
+        self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
+        self.assertIn("total", response.get_json()["error"]["message"])
+
 
 class OrderPromotionTotalTest(ApiTestCase):
     """The total is computed from rounded unit prices (Loop 2 H2)."""
@@ -219,6 +230,12 @@ class OrderPromotionTotalTest(ApiTestCase):
         self.assertEqual(mine, theirs)
         self.assertEqual(mine["items"][0]["unit_price_cents"], 1121)
         self.assertEqual(mine["total_cents"], 3363)
+
+    def test_ord_34_highest_total_accepted(self):
+        """ORD-34: 1 x 101 at price 9007199254740991 is the highest accepted total."""
+        self.update(101, {"price_cents": MAX_EXACT_CENTS, "available": True})
+        self.assertEqual(self.order(order_body(line(101, 1))).status_code, 201)
+        self.assertEqual(self.user_history(1)[0]["total_cents"], MAX_EXACT_CENTS)
 
 
 if __name__ == "__main__":

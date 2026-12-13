@@ -74,6 +74,7 @@ given status (contract §5).
 | MENU-06 | Accepted update is visible and changes only that dish; name fixed (SF-03.1–2, 6–7) | S | `POST /api/restaurants/1/menu/101` `{"price_cents": 1300, "available": false, "name": "Hacked"}` | 200 `{"ok": true}`; reread: 101 is `Vegetable bowl, 1300, false`; 102, 103 and restaurant 2 unchanged |
 | MENU-07 | Lowest valid price 0 accepted (SF-03.4, boundary) | S | update 101 with `{"price_cents": 0, "available": true}` | 200; reread price of 101 is 0 |
 | MENU-18 | An update in restaurant 2 changes only that dish (SF-03.6) | S | update restaurant 2 dish 201 with `{"price_cents": 850, "available": false}` | 200; 201 is `Sandwich, 850, false`; restaurant 1 menu unchanged |
+| MENU-20 | Highest valid price accepted (boundary) | S | update 101 with `{"price_cents": 9007199254740991, "available": true}` | 200; reread price of 101 is exactly 9007199254740991 |
 | MENU-08 | Price −1 refused (boundary below 0) (SF-03.4, 3.9) | S+E | update 101 `{"price_cents": -1, "available": true}` | 400 `INVALID_REQUEST`; unchanged |
 | MENU-09 | Price must be whole cents | S+E | `price_cents: 12.5` | 400 `INVALID_REQUEST`; unchanged |
 | MENU-10 | Boolean is not a price | S+E | `price_cents: true` | 400 `INVALID_REQUEST`; unchanged |
@@ -85,6 +86,7 @@ given status (contract §5).
 | MENU-16 | Malformed dish id refused | S+E | `POST /api/restaurants/1/menu/abc` | 400 `INVALID_REQUEST`; unchanged |
 | MENU-17 | Mutation body must be JSON (contract §5) | S+E | body `x` with `Content-Type: text/plain` | 415 `UNSUPPORTED_MEDIA_TYPE`; unchanged |
 | MENU-19 | `null` is not a MenuUpdate | S+E | body `null`, `application/json` | 400 `INVALID_REQUEST`; unchanged |
+| MENU-21 | Price above what the pages show exactly refused (boundary, integration report D5) | S+E | update 101 `{"price_cents": 9007199254740992, "available": true}` | 400 `INVALID_REQUEST`; unchanged |
 
 ## 3. Order submission (ORD — SF-05, SF-06, SF-07; IF-05)
 
@@ -103,6 +105,7 @@ order, identical in the customer history (IF-06) and the restaurant history (IF-
 | ORD-06 | Quantity 99 accepted (highest boundary) | S | one line 101 × 99 | 201; total 99 × 1250 = 123750 |
 | ORD-07 | `created_at` recorded in UTC (SF-06.7) | S; server clock 2026-10-07 14:00 +02:00 | B | `created_at` = `2026-10-07T12:00:00Z` |
 | ORD-33 | Rounding per portion, then multiplied (Loop 2 H2) | S; 101 updated to 1245; 10 % off 101 | one line 101 × 3 | 201; unit price 1121 (1120.5 rounded up); total 3 × 1121 = **3363**, not round(3 × 1120.5) = 3362; both histories equal |
+| ORD-34 | Highest total accepted (boundary, integration report D5) | S; 101 updated to 9007199254740991 | one line 101 × 1 | 201; recorded total 9007199254740991 |
 
 ### 3.2 Malformed requests (all start from S+E; all expect "unchanged")
 
@@ -138,6 +141,7 @@ order, identical in the customer history (IF-06) and the restaurant history (IF-
 | ORD-26 (Loop 2 TC3) | One unavailable dish refuses the whole order (SF-05.7, SF-07) | lines 101 × 1, 103 × 1 | 409 `DISH_UNAVAILABLE`; message names 103; dish 101 is not recorded either |
 | ORD-27 (Loop 2 TC6) | A failing write records nothing and leaks no detail (H3) | B, with `data_access.insert_order` made to raise `RuntimeError("disk")` | 500 `INTERNAL_ERROR`; response does not contain "disk"; error logged; unchanged |
 | ORD-32 | Several faults: unknown user is reported before availability (our choice) | B with `user_id` 99 and line 103 × 1 | 404 `NOT_FOUND`; message about the user |
+| ORD-35 | Total above what the pages show exactly refused (integration report D5) | 101 updated to 9007199254740991 (the reference state is taken after this update), then line 101 × 2 | 400 `INVALID_REQUEST`; message mentions the total; unchanged |
 
 ## 4. Histories (HIS — SF-08, SF-09; IF-06, IF-07)
 
@@ -181,6 +185,9 @@ default restaurant 1, dish 101.
 | API-01 | Every `/api` response is JSON, even for an unknown route | S+E | `GET /api/nope` | 404 error JSON `NOT_FOUND`, `application/json`; unchanged |
 | API-02 | Wrong method gives a JSON error and no effect | S+E | `PUT /api/orders` | 405 error JSON `METHOD_NOT_ALLOWED`, `application/json`; unchanged |
 | API-03 | The two workspaces are still served | S | `GET /` and `GET /restaurant` | 200 HTML for each |
+| API-04 | `/api` itself also answers in JSON (integration report D7) | S+E | `GET /api` | 404 error JSON `NOT_FOUND`, `application/json`; unchanged |
+| API-05 | Path and query ids must be plain ASCII digits (contract §2, integration report D6) | S+E | `GET` on `/api/restaurants/{id}/menu` with ` 1`, `+1`, `1_0`, `١`; `/api/restaurants/%201/orders`; `/api/orders?user_id=` with `+1` and `1 `; update of dish 101 under restaurant ` 1` | 400 `INVALID_REQUEST` for each; unchanged |
+| API-06 | Requests run one at a time (CT-02, integration report D8) | S | B with one line 102 × 1; while it is being priced, a second thread sends `POST /api/restaurants/1/menu/102` `{"price_cents": 650, "available": false}` and waits up to 0.5 s | the update has not run while the order is in progress; then order 201 and update 200; 102 is unavailable on reread |
 
 ## 7. Traceability
 
@@ -204,12 +211,13 @@ tests the same rule that way.
 | Requirement | Cases |
 |---|---|
 | SF-02 consult a menu | MENU-01–05, MENU-14 |
-| SF-03 update a menu | MENU-06–19 |
+| SF-03 update a menu | MENU-06–21 |
 | SF-05 check a submission | ORD-08–19, ORD-22–26, ORD-28–32 |
-| SF-06 price and record | ORD-01–07, ORD-02, ORD-33 |
+| SF-06 price and record | ORD-01–07, ORD-02, ORD-33–35 |
 | SF-07 no partial recording | every case in §3.2 and §3.3 ("unchanged"), ORD-27 |
 | SF-08 histories | HIS-01–11, ORD-01, ORD-02 |
 | SF-09 preserved information | HIS-03 |
+| CT-02 sequential calls | API-06 |
 | SF-10.1 no promotion baseline | PRC-04, and every case without a promotion |
 | SF-01, SF-04, SF-07.5 (browser) | B1–B9 in the integration report (`tests/browser_checks.mjs`) |
 
@@ -238,15 +246,16 @@ or where a failure needs explaining.
 - **Browser behaviour** (SF-01, SF-04, SF-07.5) is covered by the scripted B1–B9 run,
   which is not part of the `unittest` suite or of `tests.record_run`. It needs Chrome and
   a freshly started server, and we only ran it in headless Chrome.
-- **Concurrency.** Calls are sequential (CT-02), so two simultaneous orders against a dish
-  being disabled are not tested.
+- **Concurrency.** The app runs one request at a time (CT-02), and API-06 checks that a
+  menu update waits for an order in progress. Throughput under load is not tested.
 - **Restart.** Volatile data is accepted (SF-10.3), and no test restarts the server.
 - **Promotion configuration** has no HTTP route, so only the Python calls are tested.
 - **Real storage failures.** ORD-27 injects one exception into the single write, which
   cannot prove atomicity for a future storage that writes in several steps.
 - **Every combination of faults.** Only two precedence cases (ORD-31, ORD-32) fix our
   reporting order, and other combinations report the first failing check described in the SDD.
-- **Large inputs** (very long item lists, huge integers) are not tested.
+- **Large inputs.** Amounts at and above the 2^53 - 1 limit are tested (MENU-20, MENU-21,
+  ORD-34, ORD-35), but very long item lists and huge identifiers are not.
 
 ## 10. Recording results
 
