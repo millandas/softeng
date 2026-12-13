@@ -80,9 +80,11 @@ with the test output.
 | Browser checks B1–B9 on the real pages (Node 22+, Chrome, app freshly started) | `node tests/browser_checks.mjs` |
 
 Case IDs map to test names, so ORD-26 is `test_ord_26_...` and `-k ord_26` selects it.
-`tests.record_run` refuses to run on uncommitted changes, which means each recorded run
-names the exact commit tested. It therefore needs the project's git repository, and from
-an extracted archive without `.git` you should use the `unittest` commands above instead.
+`tests.record_run` refuses to run on uncommitted changes, or on a commit without a
+version tag (v0, v1, ...), which means each recorded run names the exact version tested.
+Tag the commit first, for example `git tag v8`, and the script suggests the next number
+if you forget. It therefore needs the project's git repository, and from an extracted
+archive without `.git` you should use the `unittest` commands above instead.
 
 | Test file | Area | Prefix |
 |---|---|---|

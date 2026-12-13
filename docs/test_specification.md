@@ -263,7 +263,7 @@ or where a failure needs explaining.
 section to [test_record.md](test_record.md) with:
 
 - the date;
-- the commit tested (it refuses to run on uncommitted code);
+- the version tested, a git tag such as v7 (it refuses to run on uncommitted or untagged code);
 - the environment;
 - the counts;
 - one row per case: ID, description, verdict, and the first line of any failure.

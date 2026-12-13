@@ -4,7 +4,10 @@ One section per test run, appended by `python -m tests.record_run`. Each case ID
 links the test specification, the executable test and its verdict. Discrepancies
 and decisions about them are written under the run they concern.
 
-## Run 2026-12-11 12:55 UTC - version b0060a3
+Each run names the version tested (v0, v1, ...). Versions are numbered in order, and
+each one is a git tag on the exact commit tested in the project repository.
+
+## Run 2026-12-11 12:55 UTC - version v0
 
 - Selection: whole suite
 - Environment: Python 3.12.10, Flask 3.1.3, Darwin 27.0.0
@@ -74,7 +77,7 @@ and decisions about them are written under the run they concern.
 | PRC-08 | 0% off is the lowest accepted percentage; the menu price is charged. | pass |  |
 | PRC-09 | -1% (a surcharge) is rejected; no promotion is stored. | pass |  |
 
-## Run 2026-12-11 12:56 UTC - version 478d793
+## Run 2026-12-11 12:56 UTC - version v1
 
 - Selection: whole suite
 - Environment: Python 3.12.10, Flask 3.1.3, Darwin 27.0.0
@@ -144,7 +147,7 @@ and decisions about them are written under the run they concern.
 | PRC-08 | 0% off is the lowest accepted percentage; the menu price is charged. | pass |  |
 | PRC-09 | -1% (a surcharge) is rejected; no promotion is stored. | pass |  |
 
-## Run 2026-12-13 08:25 UTC - version b5cad44
+## Run 2026-12-13 08:25 UTC - version v2
 
 - Selection: whole suite
 - Environment: Python 3.14.4, Flask 3.1.3, Darwin 24.6.0
@@ -228,7 +231,7 @@ and decisions about them are written under the run they concern.
 | PRC-08 | 0% off is the lowest accepted percentage; the menu price is charged. | pass |  |
 | PRC-09 | -1% (a surcharge) is rejected; no promotion is stored. | pass |  |
 
-## Run 2026-12-13 18:13 UTC - version 3ede431
+## Run 2026-12-13 18:13 UTC - version v3
 
 - Selection: whole suite
 - Environment: Python 3.14.4, Flask 3.1.3, Darwin 24.6.0
@@ -312,7 +315,7 @@ and decisions about them are written under the run they concern.
 | PRC-08 | 0% off is the lowest accepted percentage; the menu price is charged. | pass |  |
 | PRC-09 | -1% (a surcharge) is rejected; no promotion is stored. | pass |  |
 
-## Run 2026-12-13 18:14 UTC - version 6137708
+## Run 2026-12-13 18:14 UTC - version v4
 
 - Selection: whole suite
 - Environment: Python 3.14.4, Flask 3.1.3, Darwin 24.6.0
@@ -396,7 +399,7 @@ and decisions about them are written under the run they concern.
 | PRC-08 | 0% off is the lowest accepted percentage; the menu price is charged. | pass |  |
 | PRC-09 | -1% (a surcharge) is rejected; no promotion is stored. | pass |  |
 
-## Run 2026-12-13 21:00 UTC - version 42d3a86
+## Run 2026-12-13 21:00 UTC - version v5
 
 - Selection: whole suite
 - Environment: Python 3.14.4, Flask 3.1.3, Darwin 24.6.0
@@ -480,7 +483,7 @@ and decisions about them are written under the run they concern.
 | PRC-08 | 0% off is the lowest accepted percentage; the menu price is charged. | pass |  |
 | PRC-09 | -1% (a surcharge) is rejected; no promotion is stored. | pass |  |
 
-## Run 2026-12-13 23:11 UTC - version f699746
+## Run 2026-12-13 23:11 UTC - version v6
 
 - Selection: whole suite
 - Environment: Python 3.12.10, Flask 3.1.3, Darwin 27.0.0

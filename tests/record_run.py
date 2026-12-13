@@ -4,11 +4,13 @@ Usage, from the project folder:
     .venv/bin/python -m tests.record_run              # whole suite
     .venv/bin/python -m tests.record_run -k ord_26    # selected cases (unittest -k patterns)
 
-The record names the git commit tested, so the run is refused while code differs
-from that commit. Exit status is 1 if any selected test fails.
+The record names the version tested, a git tag such as v7 on the current commit, so
+the run is refused while code differs from that commit or the commit has no version tag.
+Exit status is 1 if any selected test fails.
 """
 import argparse
 import platform
+import re
 import subprocess
 import sys
 import unittest
@@ -23,7 +25,11 @@ HEADER = """# Test record
 One section per test run, appended by `python -m tests.record_run`. Each case ID
 links the test specification, the executable test and its verdict. Discrepancies
 and decisions about them are written under the run they concern.
+
+Each run names the version tested (v0, v1, ...). Versions are numbered in order, and
+each one is a git tag on the exact commit tested in the project repository.
 """
+VERSION_TAG = re.compile(r"v(\d+)")
 
 
 def git(*args: str) -> str:
@@ -32,18 +38,30 @@ def git(*args: str) -> str:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
                               check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        sys.exit("Recording needs the project's git repository, to name the commit tested.\n"
+        sys.exit("Recording needs the project's git repository, to name the version tested.\n"
                  "Without it, run the tests with: python -m unittest discover -s tests -t . -b")
 
 
+def version_tags(*tag_args: str) -> dict[str, int]:
+    """Version tags (v0, v1, ...) selected by the git tag arguments, with their numbers."""
+    return {tag: int(match.group(1)) for tag in git("tag", "--list", *tag_args).split()
+            if (match := VERSION_TAG.fullmatch(tag))}
+
+
 def tested_version() -> str:
-    """Current commit, or exit if the working tree differs from it."""
+    """Version tag of the current commit, or exit if the working tree differs from that
+    commit or the commit has no version tag."""
     changes = [entry for entry in git("status", "--porcelain").splitlines()
                if not entry.endswith(RECORD.relative_to(ROOT).as_posix())]
     if changes:
         sys.exit("Commit first, so the record names the exact version tested:\n"
                  + "\n".join(changes))
-    return git("rev-parse", "--short", "HEAD")
+    tags = version_tags("--points-at", "HEAD")
+    if not tags:
+        next_number = max(version_tags().values(), default=-1) + 1
+        sys.exit("Tag this commit with its version first, so the record can name it:\n"
+                 f"    git tag v{next_number}")
+    return max(tags, key=tags.get)
 
 
 def first_line(text: str) -> str:
@@ -84,7 +102,7 @@ def main() -> int:
     parser.add_argument("-k", action="append", default=[], metavar="PATTERN",
                         help="only run tests whose name contains PATTERN")
     patterns = parser.parse_args().k
-    commit = tested_version()
+    tested = tested_version()
 
     loader = unittest.TestLoader()
     loader.testNamePatterns = [f"*{pattern}*" for pattern in patterns] or None
@@ -95,7 +113,7 @@ def main() -> int:
     failed = len(result.failures) + len(result.errors)
     selection = " ".join(f"-k {p}" for p in patterns) or "whole suite"
     lines = [
-        f"\n## Run {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC - version {commit}\n",
+        f"\n## Run {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC - version {tested}\n",
         f"- Selection: {selection}",
         f"- Environment: Python {platform.python_version()}, Flask {version('flask')}, "
         f"{platform.system()} {platform.release()}",
