@@ -141,11 +141,26 @@ class OrderRequestRejectionTest(ApiTestCase):
         response = self.client.post("/api/orders", data="{bad", content_type="application/json")
         self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
 
+    def test_ord_28_line_not_an_object_rejected(self):
+        """ORD-28: a line that is a number, not an object (SF-05.9)."""
+        self.assert_refused_unchanged(self.order({**order_body(), "items": [5]}),
+                                      400, "INVALID_REQUEST")
+
+    def test_ord_29_line_without_quantity_rejected(self):
+        """ORD-29: a line with no quantity field (SF-05.9)."""
+        self.assert_refused_unchanged(self.order({**order_body(), "items": [{"dish_id": 101}]}),
+                                      400, "INVALID_REQUEST")
+
     def test_ord_30_null_body_rejected(self):
         """ORD-30: a JSON null body is valid JSON but not an order object."""
         response = self.client.post("/api/orders", data="null", content_type="application/json")
         self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
         self.assertIn("object", response.get_json()["error"]["message"])
+
+    def test_ord_31_malformed_line_checked_before_references(self):
+        """ORD-31: unknown user plus quantity 0 gives 400: form is checked before references."""
+        response = self.order(order_body(line(101, 0), user_id=99))
+        self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
 
 
 class OrderReferenceRejectionTest(ApiTestCase):
@@ -184,6 +199,12 @@ class OrderReferenceRejectionTest(ApiTestCase):
             response = self.order(order_body())
         self.assert_refused_unchanged(response, 500, "INTERNAL_ERROR")
         self.assertNotIn("disk", response.get_data(as_text=True))
+
+    def test_ord_32_unknown_user_reported_before_unavailable_dish(self):
+        """ORD-32: unknown user plus unavailable dish 103 gives 404: the user is checked first."""
+        response = self.order(order_body(line(103, 1), user_id=99))
+        self.assert_refused_unchanged(response, 404, "NOT_FOUND")
+        self.assertIn("User", response.get_json()["error"]["message"])
 
 
 if __name__ == "__main__":
