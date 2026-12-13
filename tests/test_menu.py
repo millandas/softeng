@@ -55,6 +55,16 @@ class MenuUpdateTest(ApiTestCase):
         self.assertEqual(self.update(101, {"price_cents": 0, "available": True}).status_code, 200)
         self.assertEqual(self.menu(1)[0]["price_cents"], 0)
 
+    def test_menu_18_update_in_restaurant_2_only(self):
+        """MENU-18: updating dish 201 of restaurant 2 leaves restaurant 1 unchanged (SF-03.6)."""
+        before = stored_state()
+        self.assertEqual(self.update(201, {"price_cents": 850, "available": False},
+                                     restaurant_id=2).status_code, 200)
+        after = stored_state()
+        self.assertEqual(after["menus"][1][0], {"id": 201, "name": "Sandwich",
+                                                "price_cents": 850, "available": False})
+        self.assertEqual(after["menus"][0], before["menus"][0])
+
 
 class MenuUpdateRejectionTest(ApiTestCase):
     """Rejected updates leave every menu and history unchanged (SF-03.9, SF-03.10)."""
