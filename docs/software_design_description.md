@@ -1,8 +1,8 @@
 # Software design description (SDD) — meal ordering backend
 
-Version: finalization, December 2026. Covers the code in this repository: `app.py`,
-`business.py`, `orders.py`, `pricing.py`, `results.py`, with the supplied
-`data_access.py` and pages.
+This document describes the design of our reconstructed backend as finalized in
+December 2026, meaning the code in `app.py`, `business.py`, `orders.py`, `pricing.py` and
+`results.py`, used with the supplied `data_access.py` and pages.
 
 References: [functional specification](functional_specification_en.md) (SF-xx),
 [HTTP interface contract](interface_contract_en.md) (IF-xx),
@@ -10,17 +10,18 @@ References: [functional specification](functional_specification_en.md) (SF-xx),
 [technical choices](technical_choices_en.md) (CT-xx),
 [previous design note](previous_design_en.md).
 
-Diagrams use Mermaid in UML notation; they render on GitHub and in most Markdown viewers.
+The diagrams are written in Mermaid with UML notation, which GitHub and most Markdown
+viewers render.
 
 ## 1. Problem and design goals
 
-The prototype split its backend into a **Client** module and a **Restaurant** module,
-matching the two pages. Each function mixed HTTP, checks and data manipulation, both
-modules wrote a shared store, and **each history prepared its own descriptions and
-amounts**. Adding promotions made historical amounts change and the two histories
-disagree about the same order.
+The prototype split its backend into a Client module and a Restaurant module, matching
+the two pages, in which each function mixed HTTP, checks and data manipulation, both
+modules wrote to a shared store, and each history prepared its own descriptions and
+amounts. When promotions were added, historical amounts started to change and the two
+histories disagreed about the same order.
 
-Our Loop 2 analysis gave four hypotheses for these symptoms:
+Our Loop 2 analysis gave four hypotheses for these symptoms.
 
 | ID | Hypothesis | Design answer |
 |---|---|---|
@@ -29,9 +30,12 @@ Our Loop 2 analysis gave four hypotheses for these symptoms:
 | H3 | Two writes, one per history | One `insert_order` per accepted order; both histories read that single record. |
 | H4 | History recalculated from the current menu | The order stores a snapshot (names, unit prices, total); histories never read the menu. |
 
-Goals, in order: (1) one owner per business rule, (2) an order is recorded completely
-or not at all, (3) both histories show the same stored data forever, (4) the
-promotion and later changes stay local to one component.
+From these, we set four design goals, in this order of priority:
+
+1. one owner per business rule;
+2. an order is recorded completely or not at all;
+3. both histories show the same stored data, forever;
+4. the promotion, and later changes, stay local to one component.
 
 ## 2. Structure
 
@@ -56,11 +60,11 @@ classDiagram
         +users() Result
         +restaurants() Result
         +menu(restaurant_id) Result
-        +update_dish(restaurant_id, dish_id, update) Result
+        +update_dish(restaurant_id, dish_id, menu_update) Result
     }
     class OrderService {
         <<component orders.py>>
-        +place_order(request) Result
+        +place_order(order_request) Result
         +orders_for_user(user_id) Result
         +orders_for_restaurant(restaurant_id) Result
         +clock() datetime
@@ -100,8 +104,8 @@ classDiagram
 ```
 
 Dependencies only point downwards, and there is no cycle. PricingService depends on
-nothing: it receives the dish and returns a number, so it can be unit-tested without
-HTTP or storage (PRC tests).
+nothing, as it receives the dish and returns a number, which is why the PRC tests can
+check it without HTTP or storage.
 
 ### 2.2 Responsibilities
 
@@ -113,12 +117,14 @@ HTTP or storage (PRC tests).
 | PricingService | The price charged for one portion: promotions and the rounding rule. | Totals, storage, HTTP. |
 | data_access | Storing and returning detached copies. | Any business decision (CT-04). |
 
-**Cohesion and coupling.** Each business rule has one owner, so a change to the rule
-touches one module: the promotion changed only `pricing.py`, and OrderService calls
-`unit_price_cents` the same way with or without a promotion. The HTTP layer depends on
-service results, not on storage, so endpoints did not change when the backend was
-implemented. A page or URL is not a component: the restaurant inbox (IF-07) and the
-customer history (IF-06) are two readers of OrderService, not two modules.
+Each business rule has one owner, so changing a rule touches one module. The promotion,
+for example, only changed `pricing.py`, and OrderService calls `unit_price_cents` the same
+way with or without a promotion. The HTTP layer depends on service results rather than on
+storage, which is why the endpoints did not change when we implemented the backend.
+
+A page or a URL is not a component. The restaurant inbox (IF-07) and the customer history
+(IF-06) are two readers of OrderService, not two modules, and keeping them in one place is
+what removes H3 and H4.
 
 ## 3. Shared convention: business results (CT-05)
 
@@ -137,16 +143,17 @@ Every business operation that a route calls returns one of:
 
 `UNSUPPORTED_MEDIA_TYPE` (415), `METHOD_NOT_ALLOWED` (405) and the unknown-route
 `NOT_FOUND` (404) are decided by the HTTP layer before any business call. Unexpected
-exceptions are not refusals: they reach `app.unexpected_error`, are logged and become
-`500 INTERNAL_ERROR` with a generic message.
+exceptions are not refusals. They reach `app.unexpected_error`, which logs them and
+answers `500 INTERNAL_ERROR` with a generic message.
 
-Identifiers, quantities and prices are JSON integers excluding booleans (`is_int`,
-`is_id`), because Python treats `True` as `1`.
+Identifiers, quantities and prices must be JSON integers, booleans excluded (`is_int`,
+`is_id`), because Python treats `True` as `1` and would otherwise accept it as an id.
 
 ## 4. Internal contracts
 
-Each contract lists the operation, its data, conditions, result, refusals and effect
-on stored data. "No effect" means every menu and every recorded order is unchanged.
+Each contract gives the operation, its data, its conditions, its result, its refusals
+and its effect on stored data. "No effect" means every menu and every recorded order is
+unchanged.
 
 ### 4.1 MenuService (`business.py`)
 
@@ -155,7 +162,7 @@ on stored data. "No effect" means every menu and every recorded order is unchang
 | `users()` | none | list of `{"id", "name"}`, seed order | none | none |
 | `restaurants()` | none | list of `{"id", "name"}`, seed order | none | none |
 | `menu(restaurant_id)` | none: any value is accepted | detached list of Dish `{"id","name","price_cents","available"}` | `INVALID_REQUEST` if not a positive int; `NOT_FOUND` if unknown | none (SF-02.2) |
-| `update_dish(restaurant_id, dish_id, update)` | none | the updated Dish | `INVALID_REQUEST`: bad ids, body not an object, `price_cents` not an int ≥ 0, `available` not a bool, either field missing. `NOT_FOUND`: unknown restaurant, or dish not in that restaurant | on success, exactly that dish's price and availability are replaced (SF-03.6); its name is kept and extra keys are ignored (SF-03.2). On refusal, no effect (SF-03.9–10) |
+| `update_dish(restaurant_id, dish_id, menu_update)` | none | the updated Dish | `INVALID_REQUEST`: bad ids, body not an object, `price_cents` not an int ≥ 0, `available` not a bool, either field missing. `NOT_FOUND`: unknown restaurant, or dish not in that restaurant | on success, exactly that dish's price and availability are replaced (SF-03.6); its name is kept and extra keys are ignored (SF-03.2). On refusal, no effect (SF-03.9–10) |
 
 Example:
 
@@ -168,10 +175,13 @@ Example:
 
 ### 4.2 PricingService (`pricing.py`)
 
-Rule agreed for Cycle 2: a promotion is a percentage off one dish of one restaurant.
+The rule agreed for Cycle 2 is that a promotion takes a percentage off one dish of one
+restaurant, and the charged unit price is
 
-`unit_price = round_half_up(menu_price × (100 − percent) / 100)`, in whole cents,
-computed with `Decimal` so that x.5 is exact and always rounds up.
+`unit_price = round_half_up(menu_price × (100 − percent) / 100)`, in whole cents.
+
+We compute it with `Decimal` rather than floats, because a half cent has to round up
+every time, while in floats 165 × (1 − 0.30) gives 115.49999999999999 and rounds down.
 
 | Operation | Pre-conditions | Result | Errors | Effect |
 |---|---|---|---|---|
@@ -180,11 +190,11 @@ computed with `Decimal` so that x.5 is exact and always rounds up.
 | `remove_promotion(restaurant_id, dish_id)` | none | `None` | none | future orders pay the menu price; recorded orders keep theirs |
 | `clear_promotions()` | none | `None` | none | baseline without promotion (used by tests) |
 
-`set_promotion` raises instead of returning a refusal because it is a configuration
-call with no HTTP route and no end user: an out-of-range percentage is a misuse
-(CT-05), not an expected business outcome.
+`set_promotion` raises instead of returning a refusal, because it is a configuration
+call with no HTTP route and no end user, which makes an out-of-range percentage a misuse
+(CT-05) rather than an expected business outcome.
 
-Examples (dish price → charged unit price):
+Examples, from menu price to charged unit price:
 
 | Menu price | Promotion | Exact | Charged | Case |
 |---|---|---|---|---|
@@ -196,17 +206,17 @@ Examples (dish price → charged unit price):
 
 ### 4.3 OrderService (`orders.py`)
 
-**`place_order(request) -> Result`** (IF-05; SF-05, SF-06, SF-07)
+**`place_order(order_request) -> Result`** (IF-05; SF-05, SF-06, SF-07)
 
 - Input: `{"user_id": int, "restaurant_id": int, "items": [{"dish_id": int, "quantity": int}, ...]}`.
   Extra keys (for example a client-side total) are ignored (SF-06.2).
 - Pre-conditions: none; any value is accepted and checked.
-- Checking order: (1) form: object, positive ids, non-empty list of line objects,
-  quantities 1–99, no repeated dish → `INVALID_REQUEST`; (2) user exists, restaurant
-  exists, each dish is in this restaurant's current menu → `NOT_FOUND`; (3) each dish
-  is available → `DISH_UNAVAILABLE`. The first failing check is reported; the message
-  names the dish concerned. SF-05 does not impose an order; ours is fixed by ORD-31 and
-  ORD-32.
+- Checking order: (1) the form, meaning an object, positive ids, a non-empty list of
+  line objects, quantities 1–99 and no repeated dish, else `INVALID_REQUEST`; (2) the user
+  exists, the restaurant exists and each dish is in this restaurant's current menu, else
+  `NOT_FOUND`; (3) each dish is available, else `DISH_UNAVAILABLE`. Only the first failing
+  check is reported, with a message naming the dish concerned. SF-05 does not impose an
+  order, so ours is our own choice, fixed by ORD-31 and ORD-32.
 - Success data: `{"order_id": int}`, the identifier allocated by DA-05.
 - Effect on success: exactly one call to `data_access.insert_order` with the snapshot
 
@@ -222,8 +232,8 @@ Examples (dish price → charged unit price):
   (SF-06.3), and `created_at` is `clock()` converted to UTC with a `Z` suffix (SF-06.7).
 - Effect on refusal: none. All checks finish before the only write, so no partial
   order can exist (SF-07.2–4).
-- Errors: if the write itself raises, the exception propagates; the HTTP layer returns
-  500 and, because there was only one write, nothing is recorded (ORD-27).
+- Errors: if the write itself raises, the exception propagates and the HTTP layer
+  returns 500. Because there was only one write, nothing is recorded (ORD-27).
 
 Example (no promotion, dish 103 unavailable in the seed data):
 
@@ -236,15 +246,15 @@ Example (no promotion, dish 103 unavailable in the seed data):
 **`orders_for_user(user_id)` / `orders_for_restaurant(restaurant_id)`** (IF-06, IF-07; SF-08, SF-09)
 
 - Success data: list of stored Orders (`id` added by storage), newest first, `[]` if none.
-- Refusals: `INVALID_REQUEST` for a non-positive or non-integer id; `NOT_FOUND` for an
-  unknown user or restaurant. DA-06 alone would return `[]` for an unknown id; the
-  service checks existence first so that a typo is not shown as an empty history.
-- Effect: none. Both read the **same** stored record through DA-06 and never consult
-  the menu or PricingService, so they agree (SF-08.3) and do not change after menu or
-  promotion changes (SF-09).
+- Refusals: `INVALID_REQUEST` for a non-positive or non-integer id, `NOT_FOUND` for an
+  unknown user or restaurant. DA-06 alone would return `[]` for an unknown id, so the
+  service checks existence first, otherwise a typo would look like an empty history.
+- Effect: none. Both read the same stored record through DA-06 and never consult the
+  menu or PricingService, which means they agree (SF-08.3) and do not change after menu
+  or promotion changes (SF-09).
 
-**`clock`**: module-level function returning an aware `datetime`. Tests replace it to
-check `created_at` exactly; production uses the system clock in UTC.
+**`clock`** is a module-level function returning an aware `datetime`. The tests replace
+it to check `created_at` exactly, and in normal use it reads the system clock in UTC.
 
 ### 4.4 HTTP layer (`app.py`)
 
@@ -258,8 +268,8 @@ check `created_at` exactly; production uses the system clock in UTC.
 | Unknown `/api` route / wrong method | 404 `NOT_FOUND` / 405 `METHOD_NOT_ALLOWED`, JSON |
 | Unexpected exception | 500 `INTERNAL_ERROR`, generic message, details only in the server log |
 
-A path or query id that is not a number (`abc`) is passed on as text; the service
-refuses it with `INVALID_REQUEST`, so the validation rule lives in one place.
+A path or query id that is not a number (`abc`) is passed on as text, and the service
+refuses it with `INVALID_REQUEST`, so the validation rule lives in one place only.
 
 ## 5. Interactions
 
@@ -279,7 +289,7 @@ sequenceDiagram
     alt body not JSON / not parsable
         H-->>C: 415 or 400 error JSON
     else JSON body
-        H->>O: place_order(request)
+        H->>O: place_order(order_request)
         O->>O: check form (SF-05.1-3, 8-9)
         alt malformed
             O-->>H: refused INVALID_REQUEST
@@ -351,12 +361,12 @@ touched, because they hold their own copies (HIS-03).
 | No direct call between modules | OrderService calls MenuService and PricingService through documented contracts | Reuse instead of a second copy of the menu and pricing rules. |
 | Kept | The pages, URLs, JSON shapes and error codes (IF-01–IF-07), the supplied menu operation and its signature, the data component | Fixed by the customer and supplier (CT-01, CT-04). |
 
-Which parts of the PoC diagnosis are documented and which are hypotheses: the module
-split, the mixing of concerns, the shared store and the separate preparation of
-amounts are stated in the previous design note. H1–H4 (asymmetric promotions,
-rounding stage, two writes, recalculation) are our hypotheses: the PoC source was
-never supplied. The design removes every one of them, and a test checks each
-(ORD-02, ORD-33/PRC-01, ORD-27, HIS-03).
+Not everything in the PoC diagnosis has the same standing. The module split, the mixing
+of concerns, the shared store and the separate preparation of amounts are stated in the
+previous design note. H1–H4 (asymmetric promotions, rounding stage, two writes,
+recalculation) are only our hypotheses, as the PoC source was never supplied.
+Nevertheless, the design removes every one of them, and a test checks each (ORD-02,
+ORD-33/PRC-01, ORD-27, HIS-03).
 
 ## 7. Changes since Cycle 1
 
@@ -379,19 +389,20 @@ What changes:
 - `data_access.py` is replaced by a provider with the same seven operations (DA-01–DA-07),
   backed by a database. `insert_order` becomes one transaction writing the order and its
   lines together, so a failure still leaves nothing (as ORD-27 checks today).
-- Concurrency becomes possible. Two requests could read a dish as available before a
-  restaurant disables it. Acceptable per SF-06.1 (the price/availability at processing
-  time applies), but `place_order` should read the menu and insert inside one
-  transaction, or recheck availability in the insert, if a strict guarantee is needed.
-  We favour consistency: refusing an order is better than two different values.
-- Order identifiers come from the database; `reset()` is only for test databases.
-- Promotions, currently in memory in `pricing.py`, would also need storing, behind a
-  storage call owned by PricingService.
+- Concurrency becomes possible, meaning that two requests could read a dish as available
+  just before a restaurant disables it. SF-06.1 accepts this (the price and availability
+  at processing time apply), but if a strict guarantee is needed, `place_order` should
+  read the menu and insert inside one transaction, or recheck availability in the insert.
+  We would favour consistency here, as refusing an order is better than showing two
+  different values.
+- Order identifiers come from the database, and `reset()` is only for test databases.
+- Promotions, which live in memory in `pricing.py` today, would also need storing,
+  behind a storage call owned by PricingService.
 
-What stays: the HTTP layer, the CT-05 results, and the MenuService, OrderService and
-PricingService contracts. The snapshot design already suits a database: an order row
-never references the live menu price. The tests run unchanged against a test database,
-since they use the public contract and `reset()`.
+What stays is the HTTP layer, the CT-05 results, and the MenuService, OrderService and
+PricingService contracts. The snapshot design already suits a database, because an order
+row never references the live menu price, and the tests would run unchanged against a
+test database since they only use the public contract and `reset()`.
 
 ### 8.2 Restaurant fulfillment (accept/refuse, preparation, delivery, confirmation)
 
@@ -400,26 +411,27 @@ What changes:
 - Order gains a `status` and a status history:
   `RECORDED → ACCEPTED → IN_PREPARATION → OUT_FOR_DELIVERY → DELIVERED`, or
   `RECORDED → REFUSED_BY_RESTAURANT`.
-- A new **FulfillmentService** (or new OrderService operations) owns transitions:
+- A new FulfillmentService (or new OrderService operations) owns the transitions
   `accept(restaurant_id, order_id)`, `refuse(restaurant_id, order_id, reason)`,
-  `start_preparation`, `dispatch`, `confirm_delivery(user_id, order_id)`. Each
-  checks that the caller is the order's restaurant (or customer, for confirmation) and
-  that the transition is allowed from the current status. Otherwise the result is
-  refused `INVALID_TRANSITION` (409) or `NOT_FOUND`.
-- This refusal is different from SF-07: the order is already recorded, and refusing it
-  changes its status but never deletes it or its amounts.
-- data access needs a new operation, for example `update_order_status(order_id,
-  status, at)`, the only write after insertion. Snapshot fields stay read-only.
+  `start_preparation`, `dispatch` and `confirm_delivery(user_id, order_id)`. Each one
+  checks that the caller is the order's restaurant (or its customer, for confirmation)
+  and that the transition is allowed from the current status, and refuses with
+  `INVALID_TRANSITION` (409) or `NOT_FOUND` otherwise.
+- This refusal is different from SF-07, because the order is already recorded, so
+  refusing it changes its status but never deletes it or its amounts.
+- Data access needs a new operation, for example `update_order_status(order_id,
+  status, at)`, which would be the only write after insertion. Snapshot fields stay
+  read-only.
 - New HTTP endpoints, for example `POST /api/restaurants/{id}/orders/{order_id}/status`,
-  and new page controls: these need a new version of the interface contract agreed with
+  and new page controls would need a new version of the interface contract, agreed with
   the frontend owner (contract §8).
 
-Ownership and interactions: the restaurant page calls the transitions on its inbox;
-the client page confirms delivery. Both histories show the same status because it is
-stored once in the order.
+The restaurant page would call the transitions on its inbox, and the client page would
+confirm delivery. Both histories show the same status, because it is stored once, in the
+order.
 
-What stays: `place_order`, MenuService, PricingService and the snapshot. IF-06 and
-IF-07 keep their shape, since responses may carry extra fields (contract §4).
+What stays is `place_order`, MenuService, PricingService and the snapshot. IF-06 and
+IF-07 keep their shape, since responses may already carry extra fields (contract §4).
 
 ```mermaid
 stateDiagram-v2
@@ -435,9 +447,9 @@ stateDiagram-v2
 
 ## 9. Known limits
 
-- Promotions have no HTTP route or screen (excluded from the brief); they are set from
-  Python, and are lost on restart.
-- `orders_for_restaurant` checks the restaurant's existence through `MenuService.menu`,
-  which reads its menu. That's cheap in memory, and it keeps a single definition of
-  "unknown restaurant"; with a database, a dedicated existence check would be better.
-- No duplicate-submission detection (not required, SF-06).
+- Promotions have no HTTP route or screen, as the brief excludes them. They are set from
+  Python and are lost on restart.
+- `orders_for_restaurant` checks that the restaurant exists by reading its menu through
+  `MenuService.menu`. That's cheap in memory and keeps a single definition of "unknown
+  restaurant", but with a database a dedicated existence check would be better.
+- There is no detection of a submission sent twice, which SF-06 does not require.
