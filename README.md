@@ -1,44 +1,43 @@
 # Meal ordering project — backend reconstruction
 
-The code is in English. Project documents are provided in French and English. A team built a proof of concept and the interfaces to validate the user journeys. Adding promotions exposed regressions: historical amounts changed, and the Client and Restaurant histories could disagree about the same order. Initial corrections required changes in several treatments. Agathe has decided to rebuild the small backend before operational use. Your team takes over that work, retaining the validated pages and their HTTP contract. The PoC source is not supplied for this design activity; its organization note provides a comparison point.
+Finalized backend for the meal-ordering platform: menu consultation and updates,
+order validation and recording, customer and restaurant order histories, and the
+Cycle 2 percentage promotion. The two supplied browser pages and their HTTP contract
+are unchanged.
 
-The supplied Python server is a new layered skeleton prepared for this takeover. It separates HTTP handling, business operations and data access. One complete read path, menu consultation, is connected as an example; the other API routes still return static responses. The skeleton is not the former backend and is not evidence of how that backend was designed. A working in-memory data provider is supplied separately. No intentional format defect is present.
+## Submission contents
 
-## Frontend workspaces
+| Deliverable | File |
+|---|---|
+| Software design description (SDD): UML, internal contracts, prototype comparison, future changes | [docs/software_design_description.md](docs/software_design_description.md) |
+| Test specification (one entry per case ID) | [docs/test_specification.md](docs/test_specification.md) |
+| Test results (recorded runs, with the version tested) | [docs/test_record.md](docs/test_record.md) |
+| Integration report (contract checklist, discrepancies) | [docs/integration_report.md](docs/integration_report.md) |
+| Application code | `app.py`, `business.py`, `orders.py`, `pricing.py`, `results.py`, `data_access.py`, `static/` |
+| Integration and unit tests | `tests/` |
 
-Two independent pages support clients (menu, browser cart, submission and order history) and restaurants (price/availability updates and incoming orders). Each page has its own restaurant selector; selections are not synchronized. No role authentication is implemented: both pages are accessible for classroom testing. Menu management updates existing dishes only; it does not add or delete dishes.
+Supplied reference documents (customer requirements, functional specification,
+technical choices, HTTP and data-access contracts, previous design note) are in
+`docs/`, in English and French.
 
-## Project documents
+## Code organization
 
-Start with three documents, organised by project responsibility:
+| File | Layer | Responsibility |
+|---|---|---|
+| `app.py` | HTTP | Parse requests, call one business operation, translate its result to the HTTP contract. |
+| `business.py` | Business — MenuService | Users, restaurants, menu consultation and dish updates. |
+| `orders.py` | Business — OrderService | Sole owner of orders: validates, prices, snapshots and records; serves both histories. |
+| `pricing.py` | Business — PricingService | Sole owner of the price charged for one portion (promotion and rounding). |
+| `results.py` | Business (shared) | CT-05 result convention (`ok` / `refused`) and JSON type checks. |
+| `data_access.py` | Data access | Supplied in-memory provider, used only through its public contract. |
+| `static/` | Frontend | Supplied client and restaurant pages, unchanged. |
 
-| Responsibility | English | Français | Purpose |
-|---|---|---|---|
-| MOA — client | [Statement of requirements / cahier des charges](docs/requirements_en.md) | [Français](docs/requirements_fr.md) | Need, users, initial scope and later needs. |
-| MOA — client | [Detailed functional specification / SFD](docs/functional_specification_en.md) | [Français](docs/functional_specification_fr.md) | Observable behaviours, business rules and guarantees. |
-| MOE — supplier | [Technical choices already made](docs/technical_choices_en.md) | [Français](docs/technical_choices_fr.md) | Retained framework, supplied parts and decisions still to make. |
+## Install and start the application
 
-The MOE note points to its technical annexes: the HTTP interface contract and the
-supplied data-component contract. The previous team's organisation note is a
-historical annex, not a description of the new starter. Consult these annexes when
-you need their details; they are not additional project-cadrage documents.
+Prerequisite: Python 3.10 or newer. Open a terminal in this folder (the one
+containing `app.py`).
 
-## Supplied code
-
-- `app.py`: Flask routes and API-call logging; menu consultation is connected,
-  while the other API routes still return static responses.
-- `business.py`: one supplied menu operation, independent of Flask. It does not
-  prescribe the remaining business components or contracts.
-- `data_access.py`: functional in-memory provider, used through its public contract.
-- `static/client.html`, `static/client.js`, `static/restaurant.html` and
-  `static/restaurant.js`: fixed workspaces, with CSS embedded in each HTML file.
-- `requirements.txt`: Flask dependency.
-
-## Initial local deployment
-
-Prerequisite: Python 3.10 or newer and access to the Python package index for installation. Extract this project and open a terminal inside its directory (the one containing app.py).
-
-### macOS / Linux
+macOS / Linux:
 
 ```sh
 python3 -m venv .venv
@@ -46,7 +45,7 @@ python3 -m venv .venv
 .venv/bin/python app.py
 ```
 
-### Windows PowerShell
+Windows PowerShell:
 
 ```powershell
 py -3 -m venv .venv
@@ -54,105 +53,59 @@ py -3 -m venv .venv
 .venv\Scripts\python.exe app.py
 ```
 
-Open http://127.0.0.1:5000 for the client and http://127.0.0.1:5000/restaurant for the restaurant. You can keep them in separate tabs. Flask serves both the page and API, so no CORS setup or second server is needed. Do not open the HTML files directly. Stop the server with Ctrl+C. After editing Python, stop and restart it. After editing supplied files as the instructor, reload the browser. Students must keep those files unchanged.
+Open http://127.0.0.1:5000 for the client and http://127.0.0.1:5000/restaurant for
+the restaurant. The pages do not poll: after an action in one page, use Refresh in
+the other. Stop the server with Ctrl+C. Data is in memory, so a restart restores the
+seed menus and clears orders (SF-10.3). If port 5000 is busy, change the port on the
+last line of `app.py`.
 
-If port 5000 is occupied, change the port in the final line of app.py and use the corresponding browser URL. The server binds to the local computer only. This deployment is for local teaching, not internet publication; a production deployment is outside the exercise.
+No promotion is active by default (SF-10.1), and there is no screen to configure one.
+To try one, set it from Python, for example in the brief notebook or a test:
+`pricing.set_promotion(1, 101, 10)` gives 10% off dish 101 of restaurant 1.
 
-## First-run check
+## Run the tests
 
-1. Select any of the three users and either restaurant. Menu consultation follows `app.py` → `business.menu` → `data_access.read_menu`; each restaurant shows its own menu from the data provider.
-2. Add a dish, change its quantity and remove it. These actions stay inside the browser; they do not call the backend.
-3. Submit a nonempty cart. The backend acknowledges order 1, then the client history and restaurant incoming orders remain empty. This is expected: the starter saves nothing.
-4. Open the restaurant page, change a price or availability in menu management and save. The acknowledgment succeeds, but the menu reloads the original values.
-5. Observe API calls printed in the terminal. Each route comment maps to IF-01 through IF-07 in the contract.
+Commands below use the macOS/Linux virtual environment; on Windows replace
+`.venv/bin/python` with `.venv\Scripts\python.exe`. `-b` hides the API-call log
+printed by the server.
 
-The pages do not poll or share browser state. After an action in one page, use Refresh in the other page to observe backend changes. This is especially useful for verifying menu changes and order recording once the backend is implemented.
+| Goal | Command |
+|---|---|
+| Whole suite | `.venv/bin/python -m unittest discover -s tests -t . -b` |
+| One file (one area) | `.venv/bin/python -m unittest -b tests.test_orders` |
+| One case, by its ID | `.venv/bin/python -m unittest -b -k ord_26` |
+| Several cases | `.venv/bin/python -m unittest -b -k ord_02 -k his_03` |
+| Run and append the results to `docs/test_record.md` | `.venv/bin/python -m tests.record_run` (or `-k ord_26` for a selection) |
 
-## Business results and refusals
+Case IDs map to test names: ORD-26 is `test_ord_26_...`, so `-k ord_26` selects it.
+`tests.record_run` refuses to run on uncommitted changes, so each recorded run names
+the exact commit tested.
 
-Expected business refusals are returned outcomes. Use the success/refusal
-convention and HTTP translation described in **CT-05** of the
-[MOE technical choices](docs/technical_choices_en.md). The supplied menu path
-illustrates this convention. Unexpected technical failures and violated
-preconditions remain distinct from expected business refusals.
+| Test file | Area | Prefix |
+|---|---|---|
+| `tests/test_menu.py` | Reference data, menu consultation and updates (IF-01 to IF-04) | MENU |
+| `tests/test_orders.py` | Order submission, pricing and rejection (IF-05) | ORD |
+| `tests/test_histories.py` | Customer and restaurant histories (IF-06, IF-07) | HIS |
+| `tests/test_pricing.py` | Promotion and rounding, unit tests without HTTP | PRC |
+| `tests/test_api.py` | Errors outside the seven endpoints | API |
 
-This convention does not decide the business decomposition or where every
-validation belongs. WS1.2 starts work on this project with the supplied component
-and a limited contract-writing case. The later testing workshop also works on the
-same project. During the investigation, study cohesion and coupling criteria,
-examine the previous organisation, design the collaborations and contract
-composition, and choose coherent representations. The remaining work is not just
-copying the workshop's contract for every route. WS1.1 is the HTTP/Flask
-familiarisation. The optional MVC exploration uses the project's existing workflows
-without changing the supplied frontend; it remains outside the required work.
+Every test starts from the seed data, with no promotion and a fixed clock, and
+restores that state afterwards (`tests/support.py`), so it gives the same verdict
+alone, in the suite or in any order.
 
-## Student implementation scope
+### Rerun one case from its specification
 
-Rebuild the behaviour specified by the SFD and realised through the external interface: menu consultation and updates, order validation and recording, and retrieval for users and restaurants. Identify the relevant business responsibilities and choose their grouping into internal components and services. The two pages, URL paths and supplied storage entities do not prescribe that decomposition.
+1. Pick a case in [docs/test_specification.md](docs/test_specification.md), for example
+   **ORD-26**: an order containing the unavailable dish 103 is refused with 409
+   `DISH_UNAVAILABLE`, and no menu or history changes.
+2. Run it alone: `.venv/bin/python -m unittest -b -k ord_26 -v`.
+3. Compare the verdict with the expected result in the specification and the last
+   recorded run in [docs/test_record.md](docs/test_record.md).
 
-Keep the supplied HTTP / business / data-access separation. The menu example supplies one operation and its signature. WS1.2 guides a limited first case using a proposed grouping and service signature. Beyond that case, the business responsibilities, groupings, service signatures and collaborations remain your decisions. Use the provided data-access component through its public contract. Connect the other routes to the operations you design and specify the contracts needed when one business part uses another. The example is not a requirement to put all business logic in `business.py`. Endpoint allocation between partners is not imposed. Promotion handling is excluded from loop 1, including any dedicated promotion engine or configuration screen. A simple promotion will be an evolution and testing case in loop 2. No SQL, authentication, cookies, payments, frontend development or deployment pipeline is required.
+## Scope
 
-For the first loop, prepare a defensible design: a reconstruction proposal justified against the documented previous organization, internal service contracts and coherent representations of structure and accepted/refused order processing. Explain what you retain or change and the work your choices add. Distinguish documented choices from hypotheses about the PoC implementation; two newly invented architectures are not required. Functional analysis supports these choices; no separate requirements dossier or complete backend implementation is due at the first synthesis session. Continue the design after WS1.2; the workshop only starts one service contract.
-
-Describe the future restaurant fulfillment behavior in your software design document (SDD) without implementing it or changing the current code for it. Include proposed interactions and ownership, accepted/refused orders, preparation, delivery and delivery confirmation.
-
-Integration evidence should distinguish an HTTP acknowledgment from an actual recorded result. Use the contract's acceptance checklist; capture interface discrepancies and any temporary compatibility work in an integration report.
-
-## Shared design and development
-
-Both partners contribute to the functional analysis, architecture and internal contracts. Allocate implementation work after identifying the responsibilities and collaborations. Keep integration responsibility shared. Endpoint counts alone do not measure workload: validating and recording an order is more demanding than reading a list. The consumer of a page does not determine ownership of the corresponding backend treatment.
-
-## Design and implementation notes
-
-The interface contract was drafted before the implementation. The browser and route skeleton were then checked against it. The final contract clarifies browser-only cart ownership, integer-cent prices, authoritative backend pricing, snapshot orders and static starter acknowledgments. Beyond the supplied menu example, the shared result envelope and the limited case guided in WS1.2, business-service signatures, responsibility groupings and collaborations remain student design decisions.
-
-The fixed frontend uses standard browser JavaScript. It makes GET requests for reads and POST requests for mutations; Flask handles these basic mechanisms in the supplied routes. Flask is pinned to the version verified for this delivery (3.1.3). For identical environments across a cohort, the instructor can additionally freeze transitive dependencies after validating the classroom setup.
-
-## Working through WS1.2
-
-Use the project files with WS1.2. Place the notebook alongside the project's `app.py`, keeping the other files and documents in their existing locations. This is the project's application, not the small `app.py` used in WS1.1. If both sets of files are in the same working directory, replace the earlier application with the project's version. Working notebooks are not part of the backend code deliverable.
-
-Follow the workshop to consult the documents and use the data component as needed. Its contract example is available as a reference if you get stuck. The supplied component is assumed to satisfy its contract. The tasks concern using its operations and designing and implementing your business logic.
-
-Most of the workshop calls the components directly from Python, without starting the project application. The final browser exercise uses a separate demonstration route in the notebook. It displays pricing only and does not record an order or replace the project's HTTP contract. The server management code is supplied.
-
-Keep the internal contracts and diagrams started in the workshop as parts of the SDD. Continue them for the remaining project responsibilities. Menu consultation is already connected, while the other API routes still need their business implementation. No database implementation is requested.
-
-## Our implementation: modules, promotion and tests
-
-- `app.py` - HTTP layer only: parses the request, calls one business operation and maps CT-05 refusals to the contract's errors (400 / 404 / 409 / 415, unexpected failures 500).
-- `results.py` - the CT-05 result convention and JSON type checks shared by the business modules.
-- `business.py` - MenuService: users, restaurants, menu consultation and menu updates.
-- `pricing.py` - PricingService: the only place a unit price is decided. A promotion is a percentage off one dish of one restaurant; the discounted unit price is rounded to the cent, halves up, per portion. No promotion is active by default (baseline SF-10.1).
-- `orders.py` - OrderService: validates the whole order first, then prices it, builds the snapshot and records it with a single `insert_order` call. Both histories read that same snapshot. The recording time comes from `orders.clock`, which tests replace with a fixed time.
-
-The fixed frontend has no promotion screen, so promotions are set from Python, for example in a notebook: `pricing.set_promotion(1, 101, 10)`, `pricing.remove_promotion(1, 101)`.
-
-### Running the tests
-
-Start the application as described above (`.venv/bin/python app.py`). The tests need only Flask and use the standard library `unittest`. Each case has an ID (PRC, MENU, ORD, HIS) in its test name and docstring that matches the test specification. From the project folder:
-
-```sh
-.venv/bin/python -m unittest -b                  # whole suite (-b hides the API call log)
-.venv/bin/python -m unittest -b tests.test_orders  # one area: test_pricing, test_menu, test_orders, test_histories
-.venv/bin/python -m unittest -b -k ord_26        # one case, by its ID
-```
-
-| File | Area | Level |
-| --- | --- | --- |
-| `tests/test_pricing.py` | PRC - promotion and rounding | unit (no HTTP, no storage) |
-| `tests/test_menu.py` | MENU - users, restaurants, menu read and update | integration through HTTP |
-| `tests/test_orders.py` | ORD - order acceptance, pricing and rejection | integration through HTTP |
-| `tests/test_histories.py` | HIS - customer and restaurant histories | integration through HTTP |
-
-Every test starts from the seed data with no promotion and a fixed clock, and restores that state afterwards even if it fails, so it gives the same verdict alone, in the suite or in any order. Rejection tests first record an earlier order and then check that no menu or history changed.
-
-### Recording a test run
-
-```sh
-git commit ...                                   # the record names the commit tested
-.venv/bin/python -m tests.record_run              # whole suite
-.venv/bin/python -m tests.record_run -k ord_26    # selected cases
-```
-
-Each run appends the date, commit, environment and a verdict per case ID to `docs/test_record.md`. It refuses to run while the code differs from the commit.
+Implemented: SF-01 to SF-09 through IF-01 to IF-07, and the Cycle 2 promotion
+(percentage off one dish of one restaurant, half-up rounding per portion). Out of
+scope, as in the brief: authentication, payment, SQL or persistent storage, a
+promotion configuration screen, frontend changes and restaurant fulfillment. The
+last two design studies (persistence and fulfillment) are in the SDD.
