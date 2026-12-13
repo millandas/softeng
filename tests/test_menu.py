@@ -110,6 +110,12 @@ class MenuUpdateRejectionTest(ApiTestCase):
         self.assert_refused_unchanged(self.post_text("/api/restaurants/1/menu/101"),
                                       415, "UNSUPPORTED_MEDIA_TYPE")
 
+    def test_menu_19_null_body_rejected(self):
+        """MENU-19: a JSON null body is not a MenuUpdate object."""
+        response = self.client.post("/api/restaurants/1/menu/101", data="null",
+                                    content_type="application/json")
+        self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
+
 
 if __name__ == "__main__":
     unittest.main()

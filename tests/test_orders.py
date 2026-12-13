@@ -141,6 +141,12 @@ class OrderRequestRejectionTest(ApiTestCase):
         response = self.client.post("/api/orders", data="{bad", content_type="application/json")
         self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
 
+    def test_ord_30_null_body_rejected(self):
+        """ORD-30: a JSON null body is valid JSON but not an order object."""
+        response = self.client.post("/api/orders", data="null", content_type="application/json")
+        self.assert_refused_unchanged(response, 400, "INVALID_REQUEST")
+        self.assertIn("object", response.get_json()["error"]["message"])
+
 
 class OrderReferenceRejectionTest(ApiTestCase):
     """Well-formed orders refused by the current data, or failing to store (SF-05, SF-07)."""

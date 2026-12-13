@@ -1,6 +1,6 @@
 """HTTP layer: parse requests, call one business operation, translate its result (CT-05)."""
 from flask import Flask, jsonify, request
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import BadRequest, HTTPException
 
 import business
 import orders
@@ -34,9 +34,11 @@ def json_body():
     """Return (body, None) or (None, error response) for a mutation (IF-04, IF-05)."""
     if not request.is_json:
         return None, error("UNSUPPORTED_MEDIA_TYPE", "Send the body as application/json.", 415)
-    body = request.get_json(silent=True)
-    if body is None:
+    try:
+        body = request.get_json()
+    except BadRequest:
         return None, error("INVALID_REQUEST", "The body is not valid JSON.", 400)
+    # Valid JSON that is not an object (null, an array...) is refused by the business layer.
     return body, None
 
 
