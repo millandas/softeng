@@ -207,5 +207,19 @@ class OrderReferenceRejectionTest(ApiTestCase):
         self.assertIn("User", response.get_json()["error"]["message"])
 
 
+class OrderPromotionTotalTest(ApiTestCase):
+    """The total is computed from rounded unit prices (Loop 2 H2)."""
+
+    def test_ord_33_rounding_per_portion_then_multiplied(self):
+        """ORD-33: 3 x (10% off 1245) is 3 x 1121 = 3363, not round(3361.5) = 3362."""
+        self.update(101, {"price_cents": 1245, "available": True})
+        pricing.set_promotion(1, 101, 10)
+        self.assertEqual(self.order(order_body(line(101, 3))).status_code, 201)
+        [mine], [theirs] = self.user_history(1), self.restaurant_history(1)
+        self.assertEqual(mine, theirs)
+        self.assertEqual(mine["items"][0]["unit_price_cents"], 1121)
+        self.assertEqual(mine["total_cents"], 3363)
+
+
 if __name__ == "__main__":
     unittest.main()
