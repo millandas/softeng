@@ -9,6 +9,10 @@ app = Flask(__name__, static_folder="static")
 
 HTTP_STATUS = {"INVALID_REQUEST": 400, "NOT_FOUND": 404, "DISH_UNAVAILABLE": 409}
 
+# Flask's own HTTP errors (unknown /api route, wrong method) in the contract's JSON shape.
+FRAMEWORK_ERRORS = {404: ("NOT_FOUND", "Unknown API route."),
+                    405: ("METHOD_NOT_ALLOWED", "This method is not allowed on this route.")}
+
 
 def error(code: str, message: str, status: int):
     """Build the contract's JSON error response (section 5)."""
@@ -52,9 +56,17 @@ def log_api_call():
 
 @app.errorhandler(Exception)
 def unexpected_error(exc):
-    """Unexpected failures become a 500 without internal details."""
+    """Unexpected failures become a 500 without internal details.
+
+    Flask's HTTP errors keep their status; on /api paths they use the JSON error shape
+    (contract section 2: all API responses are JSON). Page routes keep Flask's default.
+    """
     if isinstance(exc, HTTPException):
-        return exc
+        if not request.path.startswith("/api/"):
+            return exc
+        fallback = "INVALID_REQUEST" if exc.code < 500 else "INTERNAL_ERROR"
+        code, message = FRAMEWORK_ERRORS.get(exc.code, (fallback, exc.description))
+        return error(code, message, exc.code)
     app.logger.exception("Unexpected error")
     return error("INTERNAL_ERROR", "An internal error occurred.", 500)
 
